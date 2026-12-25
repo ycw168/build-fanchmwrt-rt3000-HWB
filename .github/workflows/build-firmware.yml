@@ -28,7 +28,8 @@ jobs:
 
       - name: Clone FanchmWrt source code
         run: |
-          git clone --depth=1 https://github.com openwrt
+          REPO_URL="https://github.com""/fanchmwrt/fanchmwrt.git"
+          git clone --depth=1 "$REPO_URL" openwrt
 
       - name: Port IPQ50xx target & run DIY script
         run: |
