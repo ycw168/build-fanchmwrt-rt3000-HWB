@@ -45,9 +45,22 @@ jobs:
 
       - name: Load custom configuration
         run: |
-          cp ./configs/rt3000.config openwrt/.config
           cd openwrt
+          echo "=== 检查 ipq50xx 架构下的设备定义 ==="
+          grep -rn "define Device/" target/linux/ipq50xx/image/ || true
+          
+          # 自动提取包含 rt3000 且匹配 hw-b 或 b 的准确设备代号
+          DEV_NAME=$(grep -E "define Device/.*rt3000" target/linux/ipq50xx/image/*.mk | awk -F'/' '{print $2}' | grep -iE "hw-b|_b$|rt3000$" | head -n 1)
+          echo "匹配到的设备代号为: $DEV_NAME"
+          
+          cp ../configs/rt3000.config .config
+          if [ -n "$DEV_NAME" ]; then
+            sed -i "s/DEVICE_h3c_rt3000/DEVICE_${DEV_NAME}/g" .config
+          fi
+          
           make defconfig
+          echo "=== 确认最终生效的 TARGET 配置 ==="
+          grep "CONFIG_TARGET_" .config | head -n 20
 
       - name: Download packages
         run: |
@@ -65,4 +78,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: FanchmWrt-H3C-RT3000-Firmware
-          path: openwrt/bin/targets/ipq50xx/generic/*
+          path: openwrt/bin/targets/**
+
