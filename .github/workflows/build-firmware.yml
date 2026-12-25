@@ -51,31 +51,27 @@ jobs:
           NEW_KVER=$(ls target/linux/generic/config-* | head -n 1 | awk -F'config-' '{print $2}')
           echo "检测到 FanchmWrt 支持的内核版本为: $NEW_KVER"
           
-          # 2. 对齐 ipq50xx 的 KERNEL_PATCHVER，并清理所有外部内核源码覆盖字段，强制使用主线标准内核
+          # 2. 对齐内核版本，并彻底删除所有外部 git 内核覆盖字段，强制走主线 Linux 6.12 源码
           sed -i "s/^KERNEL_PATCHVER:=.*/KERNEL_PATCHVER:=${NEW_KVER}/g" target/linux/ipq50xx/Makefile
           sed -i "/^LINUX_KERNEL_HASH/d" target/linux/ipq50xx/Makefile
           sed -i "/^LINUX_SOURCE/d" target/linux/ipq50xx/Makefile
           sed -i "/^KERNEL_GIT/d" target/linux/ipq50xx/Makefile
+          sed -i "/codelinaro/d" target/linux/ipq50xx/Makefile
+          
+          echo "=== 检查清理后的 ipq50xx/Makefile ==="
+          cat target/linux/ipq50xx/Makefile
           
           OLD_CONF=$(ls target/linux/ipq50xx/config-* 2>/dev/null | head -n 1)
           if [ -n "$OLD_CONF" ] && [ ! -f "target/linux/ipq50xx/config-${NEW_KVER}" ]; then
             cp "$OLD_CONF" "target/linux/ipq50xx/config-${NEW_KVER}"
           fi
           
-          # 3. 清理缓存并探测主线 ipq50xx 中的子架构与 RT3000 准确代号
+          # 3. 清理缓存并写入精确的 H3C RT3000 配置
           rm -rf tmp
-          echo "=== 列出新仓库 ipq50xx 下的所有机型定义 ==="
-          grep -rn "define Device/" target/linux/ipq50xx/image/ || true
-          
-          SUBTARGET=$(grep "^SUBTARGETS:=" target/linux/ipq50xx/Makefile | cut -d'=' -f2 | awk '{print $1}')
-          [ -z "$SUBTARGET" ] && SUBTARGET="generic"
-          DEV_NAME=$(grep -rh "define Device/.*rt3000" target/linux/ipq50xx/image/ | head -n 1 | awk -F'/' '{print $2}' | tr -d ' \r')
-          echo "探测到子架构: $SUBTARGET | 探测到机型代号: $DEV_NAME"
-          
           cat << EOF > .config
           CONFIG_TARGET_ipq50xx=y
-          CONFIG_TARGET_ipq50xx_${SUBTARGET}=y
-          CONFIG_TARGET_ipq50xx_${SUBTARGET}_DEVICE_${DEV_NAME}=y
+          CONFIG_TARGET_ipq50xx_arm=y
+          CONFIG_TARGET_ipq50xx_arm_DEVICE_h3c_rt3000=y
           CONFIG_PACKAGE_zram-swap=y
           CONFIG_PACKAGE_luci-theme-argon=y
           CONFIG_PACKAGE_luci-app-argon-config=y
@@ -102,4 +98,3 @@ jobs:
         with:
           name: FanchmWrt-H3C-RT3000-Firmware
           path: openwrt/bin/targets/**
-
