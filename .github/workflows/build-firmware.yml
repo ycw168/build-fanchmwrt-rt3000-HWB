@@ -47,9 +47,22 @@ jobs:
       - name: Load custom configuration
         run: |
           cd openwrt
+          # 1. 检测 FanchmWrt 当前支持的通用内核版本（如 6.6 或 6.12）
+          NEW_KVER=$(ls target/linux/generic/config-* | head -n 1 | awk -F'config-' '{print $2}')
+          echo "检测到 FanchmWrt 支持的内核版本为: $NEW_KVER"
+          
+          # 2. 对齐 ipq50xx 的 KERNEL_PATCHVER 并补全缺失的内核 config 文件，防止 Kconfig 静默跳过该平台
+          sed -i "s/^KERNEL_PATCHVER:=.*/KERNEL_PATCHVER:=${NEW_KVER}/g" target/linux/ipq50xx/Makefile
+          OLD_CONF=$(ls target/linux/ipq50xx/config-* 2>/dev/null | head -n 1)
+          if [ -n "$OLD_CONF" ] && [ ! -f "target/linux/ipq50xx/config-${NEW_KVER}" ]; then
+            cp "$OLD_CONF" "target/linux/ipq50xx/config-${NEW_KVER}"
+          fi
+          
+          # 3. 清理缓存并重新生成 target 索引
           rm -rf tmp
           cp ../configs/rt3000.config .config
           make defconfig
+          
           echo "=== 确认最终生效的 IPQ50xx 配置 ==="
           grep "CONFIG_TARGET_ipq50xx" .config || true
 
@@ -70,3 +83,4 @@ jobs:
         with:
           name: FanchmWrt-H3C-RT3000-Firmware
           path: openwrt/bin/targets/**
+
