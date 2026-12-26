@@ -51,22 +51,47 @@ jobs:
           NEW_KVER=$(ls target/linux/generic/config-* | head -n 1 | awk -F'config-' '{print $2}')
           echo "检测到 FanchmWrt 支持的内核版本为: $NEW_KVER"
           
-          # 2. 对齐内核版本，并彻底删除所有外部 git 内核覆盖字段，强制走主线 Linux 6.12 源码
-          sed -i "s/^KERNEL_PATCHVER:=.*/KERNEL_PATCHVER:=${NEW_KVER}/g" target/linux/ipq50xx/Makefile
-          sed -i "/^LINUX_KERNEL_HASH/d" target/linux/ipq50xx/Makefile
-          sed -i "/^LINUX_SOURCE/d" target/linux/ipq50xx/Makefile
-          sed -i "/^KERNEL_GIT/d" target/linux/ipq50xx/Makefile
-          sed -i "/codelinaro/d" target/linux/ipq50xx/Makefile
+          # 2. 移除不兼容 Linux 6.12 的旧版 5.4 QSDK 补丁目录
+          rm -rf target/linux/ipq50xx/patches*
           
-          echo "=== 检查清理后的 ipq50xx/Makefile ==="
-          cat target/linux/ipq50xx/Makefile
+          # 3. 对齐内核版本，并彻底删除所有外部 git 内核覆盖参数
+          find target/linux/ipq50xx -name "Makefile" -exec sed -i \
+            -e "s/^KERNEL_PATCHVER:=.*/KERNEL_PATCHVER:=${NEW_KVER}/g" \
+            -e "/LINUX_KERNEL_HASH/d" \
+            -e "/LINUX_SOURCE/d" \
+            -e "/LINUX_VERSION-/d" \
+            -e "/KERNEL_GIT/d" \
+            -e "/codelinaro/d" {} +
           
-          OLD_CONF=$(ls target/linux/ipq50xx/config-* 2>/dev/null | head -n 1)
-          if [ -n "$OLD_CONF" ] && [ ! -f "target/linux/ipq50xx/config-${NEW_KVER}" ]; then
-            cp "$OLD_CONF" "target/linux/ipq50xx/config-${NEW_KVER}"
-          fi
+          # 4. 替换不存在的闭源 QSDK NSS/固件包为 FanchmWrt 原生标准包
+          sed -i \
+            -e "s/kmod-qca-nss-dp//g" \
+            -e "s/kmod-qca-nss-drv//g" \
+            -e "s/qca-nss-fw-ipq50xx-retail//g" \
+            -e "s/ath11k-firmware-qcn6122//g" \
+            -e "s/wpad-basic-wolfssl/wpad-basic-mbedtls/g" \
+            target/linux/ipq50xx/Makefile
           
-          # 3. 清理缓存并写入精确的 H3C RT3000 配置
+          # 5. 生成适配主线 Linux 6.12 的高通 IPQ50xx 基础内核配置
+          rm -f target/linux/ipq50xx/config-*
+          cat << EOF > "target/linux/ipq50xx/config-${NEW_KVER}"
+          CONFIG_ARCH_QCOM=y
+          CONFIG_ARCH_IPQ5018=y
+          CONFIG_ARM_QCOM_CPUFREQ_NVMEM=y
+          CONFIG_COMMON_CLK_QCOM=y
+          CONFIG_IPQ_APSS_PLL=y
+          CONFIG_IPQ_APSS_6018=y
+          CONFIG_IPQ_GCC_5018=y
+          CONFIG_PINCTRL_QCOM=y
+          CONFIG_PINCTRL_IPQ5018=y
+          CONFIG_QCOM_SMEM=y
+          CONFIG_QCOM_WDT=y
+          CONFIG_MTD_NAND_QCOM=y
+          CONFIG_QCOM_Q6V5_MPD=y
+          CONFIG_RPMSG_QCOM_GLINK_SMEM=y
+          EOF
+          
+          # 6. 清理缓存并写入精确的 H3C RT3000 配置
           rm -rf tmp
           cat << EOF > .config
           CONFIG_TARGET_ipq50xx=y
