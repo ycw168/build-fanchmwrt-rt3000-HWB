@@ -73,18 +73,15 @@ jobs:
             -e "s/wpad-basic-wolfssl/wpad-basic-mbedtls/g" \
             target/linux/ipq50xx/Makefile
           
-          # 5. 生成适配主线 Linux 6.12 的高通 IPQ50xx 完整 ARM 内核配置
+          # 5. 借用 FanchmWrt 同门高通 ARM 平台（ipq40xx）的完整 6.12 配置作为底座，并叠加 IPQ5018 硬件支持
           rm -f target/linux/ipq50xx/config-*
-          cat << EOF > "target/linux/ipq50xx/config-${NEW_KVER}"
-          CONFIG_MMU=y
-          CONFIG_ARCH_MULTIPLATFORM=y
-          CONFIG_ARCH_MULTI_V7=y
-          CONFIG_ARM_PATCH_PHYS_VIRT=y
+          if [ -f "target/linux/ipq40xx/config-${NEW_KVER}" ]; then
+            cp "target/linux/ipq40xx/config-${NEW_KVER}" "target/linux/ipq50xx/config-${NEW_KVER}"
+          fi
+          cat << EOF >> "target/linux/ipq50xx/config-${NEW_KVER}"
           CONFIG_ARCH_QCOM=y
           CONFIG_ARCH_QCOM_RESERVE_SMEM=y
           CONFIG_ARCH_IPQ5018=y
-          CONFIG_SMP=y
-          CONFIG_NR_CPUS=2
           CONFIG_ARM_QCOM_CPUFREQ_NVMEM=y
           CONFIG_COMMON_CLK_QCOM=y
           CONFIG_IPQ_APSS_PLL=y
@@ -124,10 +121,9 @@ jobs:
       - name: Compile firmware
         run: |
           cd openwrt
-          # 提前构建工具链与内核准备，并用非交互模式自动刷新所有 6.12 新增内核选项
           make tools/compile -j$(nproc)
           make toolchain/compile -j$(nproc)
-          yes "" | make target/linux/oldconfig || true
+          yes "" | make kernel_oldconfig || true
           make -j$(nproc) || make -j1 V=s
 
       - name: Upload firmware artifacts
@@ -135,3 +131,4 @@ jobs:
         with:
           name: FanchmWrt-H3C-RT3000-Firmware
           path: openwrt/bin/targets/**
+
