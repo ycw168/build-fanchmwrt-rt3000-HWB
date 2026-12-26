@@ -51,12 +51,22 @@ jobs:
           NEW_KVER=$(ls target/linux/generic/config-* | head -n 1 | awk -F'config-' '{print $2}')
           echo "检测到 FanchmWrt 支持的内核版本为: $NEW_KVER"
           
-          # 2. 移除不兼容 Linux 6.12 的旧版 5.4 QSDK 补丁目录，以及与新版 apk 包管理器冲突的重复配置文件
+          # 2. 移除不兼容 Linux 6.12 的旧版 5.4 QSDK 补丁目录与冲突配置文件
           rm -rf target/linux/ipq50xx/patches*
           rm -f target/linux/ipq50xx/base-files/etc/config/dropbear
           rm -f target/linux/ipq50xx/base-files/etc/config/firewall
           
-          # 3. 对齐内核版本，清理外部内核覆盖参数，并删除自定义的 Kernel/Prepare/Default 块
+          # 3. 兼容 Linux 6.12 的 arm/boot/dts/qcom 目录结构，确保设备树编译时能找到 ipq5018.dtsi 等头文件
+          mkdir -p target/linux/ipq50xx/files/arch/arm/boot/dts/qcom
+          if [ -d "target/linux/ipq50xx/dts" ]; then
+            cp -rn target/linux/ipq50xx/dts/* target/linux/ipq50xx/files/arch/arm/boot/dts/ 2>/dev/null || true
+            cp -rn target/linux/ipq50xx/dts/* target/linux/ipq50xx/files/arch/arm/boot/dts/qcom/ 2>/dev/null || true
+          fi
+          if [ -d "target/linux/ipq50xx/files/arch/arm/boot/dts" ]; then
+            cp -rn target/linux/ipq50xx/files/arch/arm/boot/dts/*.dtsi target/linux/ipq50xx/files/arch/arm/boot/dts/qcom/ 2>/dev/null || true
+          fi
+          
+          # 4. 对齐内核版本，清理外部内核覆盖参数，并删除自定义的 Kernel/Prepare/Default 块
           find target/linux/ipq50xx -name "Makefile" -exec sed -i \
             -e "s/^KERNEL_PATCHVER:=.*/KERNEL_PATCHVER:=${NEW_KVER}/g" \
             -e "/LINUX_KERNEL_HASH/d" \
@@ -66,7 +76,7 @@ jobs:
             -e "/codelinaro/d" \
             -e "/define Kernel\/Prepare\/Default/,/endef/d" {} +
           
-          # 4. 替换不存在的闭源 QSDK NSS/固件包为 FanchmWrt 原生标准包
+          # 5. 替换不存在的闭源 QSDK NSS/固件包为 FanchmWrt 原生标准包
           sed -i \
             -e "s/kmod-qca-nss-dp//g" \
             -e "s/kmod-qca-nss-drv//g" \
@@ -75,7 +85,7 @@ jobs:
             -e "s/wpad-basic-wolfssl/wpad-basic-mbedtls/g" \
             target/linux/ipq50xx/Makefile
           
-          # 5. 借用 FanchmWrt 同门高通 ARM 平台（ipq40xx）的完整 6.12 配置作为底座，并叠加 IPQ5018 硬件支持
+          # 6. 借用 FanchmWrt 同门高通 ARM 平台（ipq40xx）的完整 6.12 配置作为底座，并叠加 IPQ5018 硬件支持
           rm -f target/linux/ipq50xx/config-*
           if [ -f "target/linux/ipq40xx/config-${NEW_KVER}" ]; then
             cp "target/linux/ipq40xx/config-${NEW_KVER}" "target/linux/ipq50xx/config-${NEW_KVER}"
@@ -100,7 +110,7 @@ jobs:
           CONFIG_RPMSG_QCOM_GLINK_SMEM=y
           EOF
           
-          # 6. 清理缓存并写入精确的 H3C RT3000 配置
+          # 7. 清理缓存并写入精确的 H3C RT3000 配置
           rm -rf tmp
           cat << EOF > .config
           CONFIG_TARGET_ipq50xx=y
