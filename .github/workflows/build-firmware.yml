@@ -133,6 +133,10 @@ jobs:
           make tools/compile -j$(nproc)
           make toolchain/compile -j$(nproc)
           yes "" | make kernel_oldconfig || true
+          # 优先单独编译内核、设备树与镜像打包规则（快速验证 DTS 与打包逻辑是否全部通过）
+          make target/linux/compile -j$(nproc) V=s
+          make target/linux/install -j1 V=s
+          # 验证通过后再全量编译剩余软件包并生成最终完整固件
           make -j$(nproc) || make -j1 V=s
 
       - name: Upload firmware artifacts
@@ -140,4 +144,19 @@ jobs:
         with:
           name: FanchmWrt-H3C-RT3000-Firmware
           path: openwrt/bin/targets/**
+
+      - name: Release firmware
+        uses: softprops/action-gh-release@v2
+        if: success()
+        with:
+          tag_name: FanchmWrt-RT3000-${{ github.run_number }}
+          name: FanchmWrt H3C RT3000 HW-B (#${{ github.run_number }})
+          body: |
+            - **适用机型**: H3C RT3000 HW-B (IPQ5000 + QCA8337)
+            - **内核版本**: Linux 6.12
+            - **刷机提示**: 需提前刷入支持大分区（80MB+）的第三方 U-Boot
+          files: |
+            openwrt/bin/targets/**/*.ubi
+            openwrt/bin/targets/**/*.bin
+            openwrt/bin/targets/**/*.itb
 
