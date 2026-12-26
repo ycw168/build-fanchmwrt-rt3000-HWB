@@ -63,26 +63,50 @@ jobs:
           fi
           find target/linux/ipq50xx -name "ipq5018.dtsi" -exec sh -c 'echo "#include \"../../../arm64/boot/dts/qcom/ipq5018.dtsi\"" > "$1"' _ {} \;
           
-          # 4. 安全注释掉 image/Makefile 中除 h3c_rt3000 之外的所有无关机型，防止 rax3000q 等拖累编译
+          # 4. 安全注释掉 image/Makefile 中除 h3c_rt3000 之外的所有无关机型
           sed -i '/TARGET_DEVICES +=/ { /h3c_rt3000$/! s/^/#/ }' target/linux/ipq50xx/image/Makefile
-          echo "=== 确认保留的 TARGET_DEVICES ==="
-          grep "TARGET_DEVICES" target/linux/ipq50xx/image/Makefile || true
           
-          # 5. 使用 Python 清洗 h3c-rt3000 设备树中在主线 6.12 不存在的 QSDK 5.4 私有节点引用
+          # 5. 使用 Python 精准清洗 ipq5000-rt3000.dts 中报错的 10 个 QSDK 5.4 私有节点引用块
           python3 - << 'PYEOF'
           import glob, re
 
-          for path in glob.glob("target/linux/ipq50xx/**/ipq5000-h3c-rt3000*.dts*", recursive=True):
+          def remove_dts_block(text, label):
+              pattern = re.compile(r'&' + re.escape(label) + r'\s*\{')
+              while True:
+                  m = pattern.search(text)
+                  if not m:
+                      break
+                  start = m.start()
+                  brace_start = m.end() - 1
+                  depth = 0
+                  end = brace_start
+                  for i in range(brace_start, len(text)):
+                      if text[i] == '{':
+                          depth += 1
+                      elif text[i] == '}':
+                          depth -= 1
+                          if depth == 0:
+                              end = i + 1
+                              break
+                  if end < len(text) and text[end:end+1] == ';':
+                      end += 1
+                  text = text[:start] + f"/* removed {label} for mainline 6.12 */\n" + text[end:]
+              return text
+
+          bad_labels = [
+              "tnc_ctr", "qpic_bam", "nand", "mdio0", "mdio1",
+              "q6v5_wcss", "wifi0", "wifi1", "wifi2", "wifi3",
+              "tsens", "ess_instance", "nss_crypto"
+          ]
+
+          for path in glob.glob("target/linux/ipq50xx/**/ipq5000-rt3000*.dts*", recursive=True):
               with open(path, "r") as f:
                   text = f.read()
-              # 移除主线 ipq5018.dtsi 中不存在的 QSDK 私有引用节点块 (&tnc_ctr, &qpic_bam, &tsens, &ess_instance 等)
-              for node in ["tnc_ctr", "qpic_bam", "tsens", "ess_instance", "nss_crypto", "wifi0", "wifi1"]:
-                  text = re.sub(r'&' + node + r'\s*\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}\s*;', '', text, flags=re.S)
-              # 将旧版 &nand 引用对齐为主线 &qpic_nand（若存在）或安全注释避免 dtc 报错
-              text = re.sub(r'&nand\s*\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}\s*;', '', text, flags=re.S)
+              for lbl in bad_labels:
+                  text = remove_dts_block(text, lbl)
               with open(path, "w") as f:
                   f.write(text)
-              print("已清洗适配主线 6.12 的 DTS:", path)
+              print("已成功清洗适配主线 6.12 的设备树:", path)
           PYEOF
           
           # 6. 对齐内核版本，清理外部内核覆盖参数，并删除自定义的 Kernel/Prepare/Default 块
@@ -131,15 +155,7 @@ jobs:
           
           # 9. 清理缓存并写入精确的 H3C RT3000 配置
           rm -rf tmp
-          cat << EOF > .config
-          CONFIG_TARGET_ipq50xx=y
-          CONFIG_TARGET_ipq50xx_arm=y
-          CONFIG_TARGET_ipq50xx_arm_DEVICE_h3c_rt3000=y
-          CONFIG_PACKAGE_zram-swap=y
-          CONFIG_PACKAGE_luci-theme-argon=y
-          CONFIG_PACKAGE_luci-app-argon-config=y
-          EOF
-          
+          cp ../configs/rt3000.config .config
           make defconfig
           echo "=== 确认最终生效的 IPQ50xx 配置 ==="
           grep "CONFIG_TARGET_ipq50xx" .config || true
@@ -164,4 +180,3 @@ jobs:
         with:
           name: FanchmWrt-H3C-RT3000-Firmware
           path: openwrt/bin/targets/**
-
