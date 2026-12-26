@@ -30,7 +30,7 @@ def remove_dts_block(text, label):
     return text
 
 bad_labels = [
-    "tnc_ctr", "qpic_bam", "nand", "mdio0", "mdio1",
+    "tmc_etr", "tnc_ctr", "qpic_bam", "nand", "mdio0", "mdio1",
     "q6v5_wcss", "wifi0", "wifi1", "wifi2", "wifi3",
     "tsens", "ess_instance", "nss_crypto", "leds_gpio",
     "pwm", "qpic_nand", "pcie0", "pcie0_phy", "usb3", "usb3_phy"
@@ -45,7 +45,6 @@ for path in files:
             text = f.read()
         for lbl in bad_labels:
             text = remove_dts_block(text, lbl)
-        # 移除残留的无效 phandle 属性引用（如 clocks = <&tnc_ctr ...>;）
         lines = text.splitlines()
         cleaned_lines = []
         for line in lines:
@@ -56,6 +55,4 @@ for path in files:
         final_text = "\n".join(cleaned_lines) + "\n"
         with open(path, "w", encoding="utf-8") as f:
             f.write(final_text)
-        print(f"=== 清洗后的 {path} 第 80~120 行预览 ===")
-        for idx, l in enumerate(cleaned_lines[79:120], start=80):
-            print(f"{idx}: {l}")
+        print("已静态清洗:", path)
