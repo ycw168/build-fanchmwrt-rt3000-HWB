@@ -56,12 +56,12 @@ jobs:
           rm -f target/linux/ipq50xx/base-files/etc/config/dropbear
           rm -f target/linux/ipq50xx/base-files/etc/config/firewall
           
-          # 3. 修复 ipq5018.dtsi 递归包含死循环，并确保头文件搜索路径正确
+          # 3. 彻底重写 ipq5018.dtsi 包装文件，只单向引用主线 arm64 芯片级设备树，切断递归死循环
           if [ -d "target/linux/ipq50xx/dts" ]; then
             mkdir -p target/linux/ipq50xx/files/arch/arm/boot/dts
             cp -rn target/linux/ipq50xx/dts/* target/linux/ipq50xx/files/arch/arm/boot/dts/ 2>/dev/null || true
           fi
-          find target/linux/ipq50xx -name "ipq5018.dtsi" -exec sed -i '/^#include [<"]ipq5018\.dtsi[>"]/d' {} +
+          find target/linux/ipq50xx -name "ipq5018.dtsi" -exec sh -c 'echo "#include \"../../../arm64/boot/dts/qcom/ipq5018.dtsi\"" > "$1"' _ {} \;
           
           # 4. 对齐内核版本，清理外部内核覆盖参数，并删除自定义的 Kernel/Prepare/Default 块
           find target/linux/ipq50xx -maxdepth 2 -name "Makefile" -exec sed -i \
