@@ -51,8 +51,10 @@ jobs:
           NEW_KVER=$(ls target/linux/generic/config-* | head -n 1 | awk -F'config-' '{print $2}')
           echo "检测到 FanchmWrt 支持的内核版本为: $NEW_KVER"
           
-          # 2. 移除不兼容 Linux 6.12 的旧版 5.4 QSDK 补丁目录
+          # 2. 移除不兼容 Linux 6.12 的旧版 5.4 QSDK 补丁目录，以及与新版 apk 包管理器冲突的重复配置文件
           rm -rf target/linux/ipq50xx/patches*
+          rm -f target/linux/ipq50xx/base-files/etc/config/dropbear
+          rm -f target/linux/ipq50xx/base-files/etc/config/firewall
           
           # 3. 对齐内核版本，清理外部内核覆盖参数，并删除自定义的 Kernel/Prepare/Default 块
           find target/linux/ipq50xx -name "Makefile" -exec sed -i \
@@ -82,6 +84,8 @@ jobs:
           CONFIG_ARCH_QCOM=y
           CONFIG_ARCH_QCOM_RESERVE_SMEM=y
           CONFIG_ARCH_IPQ5018=y
+          CONFIG_SMP=y
+          CONFIG_NR_CPUS=2
           CONFIG_ARM_QCOM_CPUFREQ_NVMEM=y
           CONFIG_COMMON_CLK_QCOM=y
           CONFIG_IPQ_APSS_PLL=y
