@@ -63,11 +63,8 @@ jobs:
           fi
           find target/linux/ipq50xx -name "ipq5018.dtsi" -exec sed -i '/^#include [<"]ipq5018\.dtsi[>"]/d' {} +
           
-          # 4. 仅保留 h3c_rt3000 机型的镜像构建，避免其他无关机型的设备树干扰编译
-          sed -i '/TARGET_DEVICES +=/,$ { /h3c_rt3000$/! { /TARGET_DEVICES +=/!d } }' target/linux/ipq50xx/image/Makefile
-          
-          # 5. 对齐内核版本，清理外部内核覆盖参数，并删除自定义的 Kernel/Prepare/Default 块
-          find target/linux/ipq50xx -name "Makefile" -exec sed -i \
+          # 4. 对齐内核版本，清理外部内核覆盖参数，并删除自定义的 Kernel/Prepare/Default 块
+          find target/linux/ipq50xx -maxdepth 2 -name "Makefile" -exec sed -i \
             -e "s/^KERNEL_PATCHVER:=.*/KERNEL_PATCHVER:=${NEW_KVER}/g" \
             -e "/LINUX_KERNEL_HASH/d" \
             -e "/LINUX_SOURCE/d" \
@@ -76,7 +73,7 @@ jobs:
             -e "/codelinaro/d" \
             -e "/define Kernel\/Prepare\/Default/,/endef/d" {} +
           
-          # 6. 替换不存在的闭源 QSDK NSS/固件包为 FanchmWrt 原生标准包
+          # 5. 替换不存在的闭源 QSDK NSS/固件包为 FanchmWrt 原生标准包
           sed -i \
             -e "s/kmod-qca-nss-dp//g" \
             -e "s/kmod-qca-nss-drv//g" \
@@ -85,7 +82,7 @@ jobs:
             -e "s/wpad-basic-wolfssl/wpad-basic-mbedtls/g" \
             target/linux/ipq50xx/Makefile
           
-          # 7. 借用 FanchmWrt 同门高通 ARM 平台（ipq40xx）的完整 6.12 配置作为底座，并叠加 IPQ5018 硬件支持
+          # 6. 借用 FanchmWrt 同门高通 ARM 平台（ipq40xx）的完整 6.12 配置作为底座，并叠加 IPQ5018 硬件支持
           rm -f target/linux/ipq50xx/config-*
           if [ -f "target/linux/ipq40xx/config-${NEW_KVER}" ]; then
             cp "target/linux/ipq40xx/config-${NEW_KVER}" "target/linux/ipq50xx/config-${NEW_KVER}"
@@ -110,7 +107,7 @@ jobs:
           CONFIG_RPMSG_QCOM_GLINK_SMEM=y
           EOF
           
-          # 8. 清理缓存并写入精确的 H3C RT3000 配置
+          # 7. 清理缓存并写入精确的 H3C RT3000 配置
           rm -rf tmp
           cat << EOF > .config
           CONFIG_TARGET_ipq50xx=y
