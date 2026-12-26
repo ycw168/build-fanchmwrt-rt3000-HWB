@@ -54,14 +54,15 @@ jobs:
           # 2. 移除不兼容 Linux 6.12 的旧版 5.4 QSDK 补丁目录
           rm -rf target/linux/ipq50xx/patches*
           
-          # 3. 对齐内核版本，并彻底删除所有外部 git 内核覆盖参数
+          # 3. 对齐内核版本，清理外部内核覆盖参数，并删除自定义的 Kernel/Prepare/Default 块以启用主线标准解压逻辑
           find target/linux/ipq50xx -name "Makefile" -exec sed -i \
             -e "s/^KERNEL_PATCHVER:=.*/KERNEL_PATCHVER:=${NEW_KVER}/g" \
             -e "/LINUX_KERNEL_HASH/d" \
             -e "/LINUX_SOURCE/d" \
             -e "/LINUX_VERSION-/d" \
             -e "/KERNEL_GIT/d" \
-            -e "/codelinaro/d" {} +
+            -e "/codelinaro/d" \
+            -e "/define Kernel\/Prepare\/Default/,/endef/d" {} +
           
           # 4. 替换不存在的闭源 QSDK NSS/固件包为 FanchmWrt 原生标准包
           sed -i \
@@ -123,3 +124,4 @@ jobs:
         with:
           name: FanchmWrt-H3C-RT3000-Firmware
           path: openwrt/bin/targets/**
+
