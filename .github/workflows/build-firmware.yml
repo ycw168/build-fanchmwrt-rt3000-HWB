@@ -54,7 +54,7 @@ jobs:
           # 2. 移除不兼容 Linux 6.12 的旧版 5.4 QSDK 补丁目录
           rm -rf target/linux/ipq50xx/patches*
           
-          # 3. 对齐内核版本，清理外部内核覆盖参数，并删除自定义的 Kernel/Prepare/Default 块以启用主线标准解压逻辑
+          # 3. 对齐内核版本，清理外部内核覆盖参数，并删除自定义的 Kernel/Prepare/Default 块
           find target/linux/ipq50xx -name "Makefile" -exec sed -i \
             -e "s/^KERNEL_PATCHVER:=.*/KERNEL_PATCHVER:=${NEW_KVER}/g" \
             -e "/LINUX_KERNEL_HASH/d" \
@@ -73,11 +73,17 @@ jobs:
             -e "s/wpad-basic-wolfssl/wpad-basic-mbedtls/g" \
             target/linux/ipq50xx/Makefile
           
-          # 5. 生成适配主线 Linux 6.12 的高通 IPQ50xx 基础内核配置
+          # 5. 生成适配主线 Linux 6.12 的高通 IPQ50xx 完整 ARM 内核配置（包含动态内存地址映射）
           rm -f target/linux/ipq50xx/config-*
           cat << EOF > "target/linux/ipq50xx/config-${NEW_KVER}"
+          CONFIG_MMU=y
+          CONFIG_ARCH_MULTIPLATFORM=y
+          CONFIG_ARCH_MULTI_V7=y
+          CONFIG_ARM_PATCH_PHYS_VIRT=y
           CONFIG_ARCH_QCOM=y
           CONFIG_ARCH_IPQ5018=y
+          CONFIG_SMP=y
+          CONFIG_NR_CPUS=2
           CONFIG_ARM_QCOM_CPUFREQ_NVMEM=y
           CONFIG_COMMON_CLK_QCOM=y
           CONFIG_IPQ_APSS_PLL=y
@@ -117,6 +123,7 @@ jobs:
       - name: Compile firmware
         run: |
           cd openwrt
+          yes "" | make target/linux/prepare V=s || true
           make -j$(nproc) || make -j1 V=s
 
       - name: Upload firmware artifacts
