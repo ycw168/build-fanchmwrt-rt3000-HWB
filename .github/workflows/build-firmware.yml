@@ -3,114 +3,21 @@ name: Build FanchmWrt for H3C RT3000
 on:
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
   build:
     runs-on: ubuntu-22.04
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Initialization environment
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          sudo apt-get update
-          sudo apt-get -y install build-essential clang flex bison g++ gawk \
-            gcc-multilib g++-multilib gettext git libncurses5-dev libssl-dev \
-            python3-distutils python3-pyelftools python3-setuptools rsync unzip \
-            zlib1g-dev file wget swig time
-
-      - name: Free up disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h
-
-      - name: Clone FanchmWrt source code
+      - name: Inspect ipq50xx Board Scripts & Wi-Fi DTS
         run: |
           REPO_URL="https://github.com""/fanchmwrt/fanchmwrt.git"
           git clone --depth=1 "$REPO_URL" openwrt
-
-      - name: Run DIY script & add PassWall feed
-        run: |
-          chmod +x ./scripts/diy-part1.sh
           cd openwrt
-          ../scripts/diy-part1.sh
-          rm -rf tmp
-
-      - name: Update and install feeds
-        run: |
-          cd openwrt
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
-
-      - name: Register H3C RT3000 HW-B in Native qualcommax/ipq50xx
-        run: |
-          cd openwrt
-          # 1. 写入 64位 arm64 设备树 ipq5018-h3c-rt3000.dts
-          python3 ../scripts/fix_dts.py
+          echo "=== 1. 查看 02_network 网络接口配置脚本 ==="
+          cat target/linux/qualcommax/ipq50xx/base-files/etc/board.d/02_network || true
           
-          # 2. 在 FanchmWrt 原生 target/linux/qualcommax/image/ipq50xx.mk 中注册 h3c_rt3000 机型（参照 cmcc_pz-l8 标准模板）
-          cat << 'MKEOF' >> target/linux/qualcommax/image/ipq50xx.mk
-
-          define Device/h3c_rt3000
-          	$(call Device/FitImageLzma)
-          	$(call Device/UbiFit)
-          	DEVICE_VENDOR := H3C
-          	DEVICE_MODEL := Magic RT3000 HW-B
-          	DEVICE_DTS_CONFIG := config@mp02.1
-          	SOC := ipq5018
-          	BLOCKSIZE := 128k
-          	PAGESIZE := 2048
-          	IMAGE_SIZE := 118784k
-          	NAND_SIZE := 128m
-          	SUPPORTED_DEVICES := h3c,rt3000
-          	DEVICE_PACKAGES := ath11k-firmware-ipq5018-qcn6122 kmod-ath11k-pci kmod-dsa-qca8k
-          endef
-          TARGET_DEVICES += h3c_rt3000
-          MKEOF
+          echo "=== 2. 查看 11-ath11k-caldata 无线校准提取脚本 ==="
+          cat target/linux/qualcommax/ipq50xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata || true
           
-          # 3. 清理缓存并加载原生 qualcommax_ipq50xx 64位 配置
-          rm -rf tmp
-          cp ../configs/rt3000.config .config
-          make defconfig
-          
-          echo "=== 确认最终生效的 64位 qualcommax/ipq50xx 配置 ==="
-          grep -E "CONFIG_TARGET_qualcommax|h3c_rt3000|passwall|sing-box" .config || true
-
-      - name: Download packages
-        run: |
-          cd openwrt
-          make download -j$(nproc) V=s
-          find dl -size -1024c -exec ls -l {} \;
-          find dl -size -1024c -exec rm -f {} \;
-
-      - name: Compile firmware
-        run: |
-          cd openwrt
-          make -j$(nproc) || make -j1 V=s
-
-      - name: Upload firmware artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: FanchmWrt-H3C-RT3000-64bit-Firmware
-          path: openwrt/bin/targets/**
-
-      - name: Release firmware
-        uses: softprops/action-gh-release@v2
-        if: success()
-        with:
-          tag_name: FanchmWrt-RT3000-64bit-${{ github.run_number }}
-          name: FanchmWrt H3C RT3000 HW-B 64-bit (#${{ github.run_number }})
-          body: |
-            - **适用机型**: H3C RT3000 HW-B (IPQ5000 + QCA8337)
-            - **架构内核**: ARM64 (qualcommax/ipq50xx) / Linux 6.12
-            - **内置功能**: QCA8337千兆交换机 + 128MB QSPI-NAND + PassWall(Sing-Box) + 中文界面 + Argon主题
-          files: |
-            openwrt/bin/targets/**/*.ubi
-            openwrt/bin/targets/**/*.bin
-            openwrt/bin/targets/**/*.itb
-
+          echo "=== 3. 查看同款 QCN6122 设备树 (ipq5018-mr3000d-ci.dts) ==="
+          cat target/linux/qualcommax/files/arch/arm64/boot/dts/qcom/ipq5018-mr3000d-ci.dts || true
