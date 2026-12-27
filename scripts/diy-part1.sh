@@ -1,10 +1,10 @@
 #!/bin/bash
 
-# 1. 添加 PassWall 官方软件源到 FanchmWrt
+# 1. 添加 PassWall 官方软件源到 FanchmWrt（不指定分支名，自动拉取默认主分支）
 PW_URL="https://github.com""/xiaorouji/openwrt-passwall.git"
 PW_PKG_URL="https://github.com""/xiaorouji/openwrt-passwall-packages.git"
-echo "src-git passwall_packages ${PW_PKG_URL};main" >> feeds.conf.default
-echo "src-git passwall ${PW_URL};main" >> feeds.conf.default
+echo "src-git passwall_packages ${PW_PKG_URL}" >> feeds.conf.default
+echo "src-git passwall ${PW_URL}" >> feeds.conf.default
 
 # 2. 克隆 H3C RT3000 硬件基准与 BDF 无线校准规则
 SRC_URL="https://github.com""/FlyFish-go/H3C-RT3000-Product-R1.git"
@@ -17,7 +17,7 @@ if [ -d "/tmp/rt3000-src/package/firmware/ipq-wifi" ]; then
     cp -rn /tmp/rt3000-src/package/firmware/ipq-wifi/* package/firmware/ipq-wifi/ 2>/dev/null || true
 fi
 
-# 3. 克隆社区主线内核 IPQ50xx 以太网驱动仓库（robimarko/openwrt ipq50xx 主线适配源）
+# 3. 克隆社区主线内核 IPQ50xx 以太网驱动仓库
 MAINLINE_IPQ_URL="https://github.com""/robimarko/openwrt.git"
 git clone --depth=1 -b ipq50xx "$MAINLINE_IPQ_URL" /tmp/ipq50xx-mainline || true
 
