@@ -56,7 +56,7 @@ jobs:
           rm -f target/linux/ipq50xx/base-files/etc/config/dropbear
           rm -f target/linux/ipq50xx/base-files/etc/config/firewall
           
-          # 3. 调用独立 Python 脚本静态清洗 ipq5000-rt3000.dts 中的已知不兼容节点
+          # 3. 映射主线 NAND 并清洗 ipq5000-rt3000.dts 中的不兼容节点
           python3 ../scripts/fix_dts.py
           
           # 4. 修复 ipq5018.dtsi 递归死循环，只引用主线 arm64 芯片级设备树
@@ -133,29 +133,6 @@ jobs:
           make tools/compile -j$(nproc)
           make toolchain/compile -j$(nproc)
           yes "" | make kernel_oldconfig || true
-          make target/linux/compile -j$(nproc) V=s
-          
-          # 自动迭代验证并清洗 DTS，直到 image-ipq5000-rt3000.dtb 0 报错通过
-          for i in $(seq 1 25); do
-            echo "=== 第 $i 次 DTS 与镜像打包快速验证 ==="
-            if make target/linux/install -j1 V=s > /tmp/dts_check.log 2>&1; then
-              echo "DTS 与镜像打包规则验证通过！"
-              break
-            fi
-            cat /tmp/dts_check.log | tail -n 25
-            MISSING_LBL=$(grep -oE "Label or path [a-zA-Z0-9_-]+ not found" /tmp/dts_check.log | head -n 1 | awk '{print $4}')
-            if [ -n "$MISSING_LBL" ]; then
-              echo "检测到缺失的 DTS 标签: $MISSING_LBL，自动加入剔除列表并重新清洗..."
-              sed -i "s/bad_labels = \[/bad_labels = [\"$MISSING_LBL\", /" ../scripts/fix_dts.py
-              python3 ../scripts/fix_dts.py
-            else
-              echo "遇到非缺失标签的错误，退出以查看详细日志："
-              cat /tmp/dts_check.log | tail -n 40
-              exit 1
-            fi
-          done
-          
-          # 验证通过后全量编译剩余软件包并生成完整固件
           make -j$(nproc) || make -j1 V=s
 
       - name: Upload firmware artifacts
@@ -178,4 +155,3 @@ jobs:
             openwrt/bin/targets/**/*.ubi
             openwrt/bin/targets/**/*.bin
             openwrt/bin/targets/**/*.itb
-
