@@ -3,7 +3,6 @@ import os
 import re
 
 def remove_dts_block(text, label):
-    # 匹配任何缩进下的 &label { ... }; 块（支持跨行与嵌套花括号）
     pattern = re.compile(r'[ \t]*&' + re.escape(label) + r'\s*\{')
     while True:
         m = pattern.search(text)
@@ -30,10 +29,10 @@ def remove_dts_block(text, label):
     return text
 
 bad_labels = [
-    "tmc_etr", "tnc_ctr", "qpic_bam", "nand", "mdio0", "mdio1",
+    "tmc_etr", "tnc_ctr", "qpic_bam", "mdio0", "mdio1",
     "q6v5_wcss", "wifi0", "wifi1", "wifi2", "wifi3",
     "tsens", "ess_instance", "nss_crypto", "leds_gpio",
-    "pwm", "qpic_nand", "pcie0", "pcie0_phy", "usb3", "usb3_phy"
+    "pwm", "pcie0", "pcie0_phy", "usb3", "usb3_phy"
 ]
 
 files = glob.glob("target/linux/ipq50xx/**/ipq5000-rt3000*.dts*", recursive=True)
@@ -43,6 +42,8 @@ for path in files:
     if os.path.isfile(path):
         with open(path, "r", encoding="utf-8", errors="ignore") as f:
             text = f.read()
+        # 将旧版 &nand 节点映射为主线 Linux 6.12 ipq5018.dtsi 的标准 &qpic_nand 节点
+        text = re.sub(r'([ \t]*)&nand\s*\{', r'\1&qpic_nand {', text)
         for lbl in bad_labels:
             text = remove_dts_block(text, lbl)
         lines = text.splitlines()
@@ -55,4 +56,4 @@ for path in files:
         final_text = "\n".join(cleaned_lines) + "\n"
         with open(path, "w", encoding="utf-8") as f:
             f.write(final_text)
-        print("已静态清洗:", path)
+        print("已映射并清洗:", path)
