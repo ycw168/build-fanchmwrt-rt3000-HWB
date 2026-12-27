@@ -15,20 +15,8 @@ if [ -d "/tmp/rt3000-src/package/firmware/ipq-wifi" ]; then
     cp -rn /tmp/rt3000-src/package/firmware/ipq-wifi/* package/firmware/ipq-wifi/ 2>/dev/null || true
 fi
 
-# 复制仓库自带的 PassWall 插件源码
 if [ -d "/tmp/rt3000-src/package/rt3000-extra/h3c-passwall" ]; then
     cp -r /tmp/rt3000-src/package/rt3000-extra/h3c-passwall package/luci-app-passwall
 fi
 
-# 3. 克隆社区主线内核 IPQ50xx 以太网驱动仓库
-MAINLINE_IPQ_URL="https://github.com""/robimarko/openwrt.git"
-git clone --depth=1 -b ipq50xx "$MAINLINE_IPQ_URL" /tmp/ipq50xx-mainline || true
-
-if [ -d "/tmp/ipq50xx-mainline/target/linux/ipq50xx" ]; then
-    echo "=== 成功拉取主线 IPQ50xx 驱动库，合并以太网与时钟补丁 ==="
-    rm -rf target/linux/ipq50xx/patches*
-    cp -rn /tmp/ipq50xx-mainline/target/linux/ipq50xx/patches* target/linux/ipq50xx/ 2>/dev/null || true
-    cp -rn /tmp/ipq50xx-mainline/target/linux/ipq50xx/files* target/linux/ipq50xx/ 2>/dev/null || true
-fi
-
-rm -rf /tmp/rt3000-src /tmp/ipq50xx-mainline
+rm -rf /tmp/rt3000-src
