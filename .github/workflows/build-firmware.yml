@@ -47,29 +47,23 @@ jobs:
       - name: Load custom configuration
         run: |
           cd openwrt
-          # 1. 检测 FanchmWrt 当前支持的通用内核版本（6.12）
           NEW_KVER=$(ls target/linux/generic/config-* | head -n 1 | awk -F'config-' '{print $2}')
           echo "检测到 FanchmWrt 支持的内核版本为: $NEW_KVER"
           
-          # 2. 移除不兼容 Linux 6.12 的旧版 5.4 QSDK 补丁目录与冲突配置文件
           rm -rf target/linux/ipq50xx/patches*
           rm -f target/linux/ipq50xx/base-files/etc/config/dropbear
           rm -f target/linux/ipq50xx/base-files/etc/config/firewall
           
-          # 3. 映射主线 NAND 并清洗 ipq5000-rt3000.dts 中的不兼容节点
           python3 ../scripts/fix_dts.py
           
-          # 4. 修复 ipq5018.dtsi 递归死循环，只引用主线 arm64 芯片级设备树
           if [ -d "target/linux/ipq50xx/dts" ]; then
             mkdir -p target/linux/ipq50xx/files/arch/arm/boot/dts
             cp -rn target/linux/ipq50xx/dts/* target/linux/ipq50xx/files/arch/arm/boot/dts/ 2>/dev/null || true
           fi
           find target/linux/ipq50xx -name "ipq5018.dtsi" -exec sh -c 'echo "#include \"../../../arm64/boot/dts/qcom/ipq5018.dtsi\"" > "$1"' _ {} \;
           
-          # 5. 安全注释掉 image/Makefile 中除 h3c_rt3000 之外的所有无关机型
           sed -i '/TARGET_DEVICES +=/ { /h3c_rt3000$/! s/^/#/ }' target/linux/ipq50xx/image/Makefile
           
-          # 6. 对齐内核版本，清理外部内核覆盖参数，并删除自定义的 Kernel/Prepare/Default 块
           find target/linux/ipq50xx -maxdepth 2 -name "Makefile" -exec sed -i \
             -e "s/^KERNEL_PATCHVER:=.*/KERNEL_PATCHVER:=${NEW_KVER}/g" \
             -e "/LINUX_KERNEL_HASH/d" \
@@ -79,7 +73,6 @@ jobs:
             -e "/codelinaro/d" \
             -e "/define Kernel\/Prepare\/Default/,/endef/d" {} +
           
-          # 7. 替换不存在的闭源 QSDK NSS/固件包为 FanchmWrt 原生标准包
           sed -i \
             -e "s/kmod-qca-nss-dp//g" \
             -e "s/kmod-qca-nss-drv//g" \
@@ -88,7 +81,6 @@ jobs:
             -e "s/wpad-basic-wolfssl/wpad-basic-mbedtls/g" \
             target/linux/ipq50xx/Makefile
           
-          # 8. 借用 FanchmWrt 同门高通 ARM 平台（ipq40xx）的完整 6.12 配置作为底座，并叠加 IPQ5018 硬件支持
           rm -f target/linux/ipq50xx/config-*
           if [ -f "target/linux/ipq40xx/config-${NEW_KVER}" ]; then
             cp "target/linux/ipq40xx/config-${NEW_KVER}" "target/linux/ipq50xx/config-${NEW_KVER}"
@@ -113,7 +105,6 @@ jobs:
           CONFIG_RPMSG_QCOM_GLINK_SMEM=y
           EOF
           
-          # 9. 清理缓存并写入精确的 H3C RT3000 配置
           rm -rf tmp
           cp ../configs/rt3000.config .config
           make defconfig
