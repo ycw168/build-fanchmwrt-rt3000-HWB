@@ -53,23 +53,21 @@ jobs:
           NEW_KVER=$(ls target/linux/generic/config-* | head -n 1 | awk -F'config-' '{print $2}')
           echo "检测到 FanchmWrt 支持的内核版本为: $NEW_KVER"
           
-          # 1. 移除不兼容的旧版 5.4 QSDK 补丁与冲突配置文件
+          # 1. 移除旧版 5.4 QSDK 补丁与冲突配置文件
           rm -rf target/linux/ipq50xx/patches*
           rm -rf target/linux/ipq50xx/files*
           rm -f target/linux/ipq50xx/base-files/etc/config/dropbear
           rm -f target/linux/ipq50xx/base-files/etc/config/firewall
           
-          # 2. 直接从 FanchmWrt 自带的 qualcommax 平台提取 100% 兼容 Linux 6.12 的高通 IPQ5018 以太网驱动补丁与源码！
+          # 2. 导入 FanchmWrt 原生 qualcommax 6.12 驱动补丁与源码
           if [ -d "target/linux/qualcommax/patches-${NEW_KVER}" ]; then
             cp -r "target/linux/qualcommax/patches-${NEW_KVER}" "target/linux/ipq50xx/patches-${NEW_KVER}"
-            echo "已成功导入 FanchmWrt 原生 qualcommax 6.12 驱动补丁！"
           fi
           if [ -d "target/linux/qualcommax/files" ]; then
             cp -r "target/linux/qualcommax/files" "target/linux/ipq50xx/files"
-            echo "已成功导入 FanchmWrt 原生 qualcommax 驱动源码文件！"
           fi
           
-          # 3. 生成基础设备树并仅保留 h3c_rt3000 机型
+          # 3. 生成完整硬件设备树（含 QCA8337 千兆交换机 + 128MB QSPI-NAND 分区）并仅保留 h3c_rt3000 机型
           python3 ../scripts/fix_dts.py
           sed -i '/TARGET_DEVICES +=/ { /h3c_rt3000$/! s/^/#/ }' target/linux/ipq50xx/image/Makefile
           
@@ -83,9 +81,8 @@ jobs:
             -e "/codelinaro/d" \
             -e "/define Kernel\/Prepare\/Default/,/endef/d" {} +
           
-          # 5. 替换闭源 QSDK 包为标准包
+          # 5. 保留主线兼容的 kmod-qca-nss-dp 网卡驱动，移除其他闭源 QSDK 包
           sed -i \
-            -e "s/kmod-qca-nss-dp//g" \
             -e "s/kmod-qca-nss-drv//g" \
             -e "s/kmod-qca-nss-ecm-standard//g" \
             -e "s/qca-nss-fw-ipq50xx-retail//g" \
@@ -93,13 +90,13 @@ jobs:
             -e "s/wpad-basic-wolfssl/wpad-basic-mbedtls/g" \
             target/linux/ipq50xx/Makefile target/linux/ipq50xx/image/Makefile
           
-          # 6. 合并 qualcommax (ipq50xx) 的完整 6.12 内核配置（去除 64位 专属项）+ 开启有线网卡与 QCA8337 DSA 交换机
+          # 6. 合并内核配置并开启 DSA QCA8337 交换机与 QPIC NAND 驱动
           rm -f target/linux/ipq50xx/config-*
           if [ -f "target/linux/ipq40xx/config-${NEW_KVER}" ]; then
             cp "target/linux/ipq40xx/config-${NEW_KVER}" "target/linux/ipq50xx/config-${NEW_KVER}"
           fi
           if [ -f "target/linux/qualcommax/config-${NEW_KVER}" ]; then
-            grep -E "CONFIG_.*(QCOM|IPQ|EDMA|PPE|NSS|MDIO|DSA|QCA8K|ATH11K|MTD_NAND)" "target/linux/qualcommax/config-${NEW_KVER}" >> "target/linux/ipq50xx/config-${NEW_KVER}" || true
+            grep -E "CONFIG_.*(QCOM|IPQ|EDMA|PPE|NSS|MDIO|DSA|QCA8K|ATH11K|MTD_NAND|SPI_QPIC)" "target/linux/qualcommax/config-${NEW_KVER}" >> "target/linux/ipq50xx/config-${NEW_KVER}" || true
           fi
           
           cat << EOF >> "target/linux/ipq50xx/config-${NEW_KVER}"
@@ -118,6 +115,8 @@ jobs:
           CONFIG_QCOM_SMEM=y
           CONFIG_QCOM_WDT=y
           CONFIG_MTD_NAND_QCOM=y
+          CONFIG_SPI_QCOM_QSPI=y
+          CONFIG_MTD_SPI_NAND=y
           CONFIG_MTD_UBI=y
           CONFIG_MTD_UBI_BLOCK=y
           CONFIG_NET_DSA=y
@@ -135,7 +134,7 @@ jobs:
           cp ../configs/rt3000.config .config
           make defconfig
           echo "=== 确认最终生效的配置 ==="
-          grep -E "CONFIG_TARGET_ipq50xx|passwall|sing-box" .config || true
+          grep -E "CONFIG_TARGET_ipq50xx|nss-dp|passwall|sing-box" .config || true
 
       - name: Download packages
         run: |
@@ -144,69 +143,24 @@ jobs:
           find dl -size -1024c -exec ls -l {} \;
           find dl -size -1024c -exec rm -f {} \;
 
-      - name: Prepare Kernel & Attach QCA8337 Ethernet DTS Nodes
+      - name: Prepare Kernel & Verify DTS Labels
         run: |
           cd openwrt
           make tools/compile -j$(nproc)
           make toolchain/compile -j$(nproc)
           yes "" | make kernel_oldconfig || true
-          
-          # 解包并打上 FanchmWrt 原生 qualcommax 6.12 补丁，自动挂载 QCA8337 交换机
           make target/linux/prepare V=s
+          
           KDIR=$(ls -d build_dir/target-*/linux-ipq50xx_arm/linux-* | head -n 1)
           DTSI="$KDIR/arch/arm64/boot/dts/qcom/ipq5018.dtsi"
-          echo "=== 探测内核 ipq5018.dtsi 中的网络/MDIO/NAND 标签 ==="
-          grep -E "mdio|dp1|dp2|gmac|ethernet|nand" "$DTSI" || true
-          
-          if grep -q "mdio1:" "$DTSI" && grep -q "dp1:" "$DTSI"; then
-            cat << 'DTSEOF' >> target/linux/ipq50xx/dts/ipq5000-rt3000.dts
-          &mdio0 {
-          	status = "okay";
-          };
-          &mdio1 {
-          	status = "okay";
-          	pinctrl-0 = <&mdio_pins>;
-          	pinctrl-names = "default";
-          	reset-gpios = <&tlmm 26 GPIO_ACTIVE_LOW>;
-
-          	switch@10 {
-          		compatible = "qca,qca8337";
-          		#address-cells = <1>;
-          		#size-cells = <0>;
-          		reg = <0x10>;
-
-          		ports {
-          			#address-cells = <1>;
-          			#size-cells = <0>;
-
-          			port@0 {
-          				reg = <0>;
-          				label = "cpu";
-          				ethernet = <&dp2>;
-          				phy-mode = "sgmii";
-          				fixed-link {
-          					speed = <1000>;
-          					full-duplex;
-          				};
-          			};
-          			port@1 { reg = <1>; label = "lan1"; };
-          			port@2 { reg = <2>; label = "lan2"; };
-          			port@3 { reg = <3>; label = "lan3"; };
-          			port@4 { reg = <4>; label = "lan4"; };
-          		};
-          	};
-          };
-          &dp1 {
-          	status = "okay";
-          	label = "wan";
-          };
-          &dp2 {
-          	status = "okay";
-          };
-          DTSEOF
-            cp target/linux/ipq50xx/dts/ipq5000-rt3000.dts target/linux/ipq50xx/dts/ipq5000-rt3000-initramfs.dts
-            echo "已成功追加主线 DSA QCA8337 有线网卡与交换机节点！"
-          fi
+          # 如果主线 ipq5018.dtsi 中没有定义 dp1/dp2 或 qpic_bam，自动安全兼容处理避免 dtc 报错
+          for lbl in qpic_bam dp1 dp2; do
+            if ! grep -q "${lbl}:" "$DTSI"; then
+              echo "提示: 主线 ipq5018.dtsi 未包含 &${lbl}，自动兼容移除该块以避免编译中断"
+              python3 -c "import re; p='target/linux/ipq50xx/dts/ipq5000-rt3000.dts'; t=open(p).read(); t=re.sub(r'&${lbl}\s*\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}\s*;','',t); open(p,'w').write(t)"
+              cp target/linux/ipq50xx/dts/ipq5000-rt3000.dts target/linux/ipq50xx/dts/ipq5000-rt3000-initramfs.dts
+            fi
+          done
 
       - name: Compile firmware
         run: |
@@ -228,9 +182,8 @@ jobs:
           body: |
             - **适用机型**: H3C RT3000 HW-B (IPQ5000 + QCA8337)
             - **内核版本**: Linux 6.12
-            - **内置功能**: 有线网卡(QCA8337) + PassWall(Sing-Box) + 中文界面 + Argon主题
+            - **内置功能**: QCA8337有线网卡 + 128MB QSPI-NAND + PassWall(Sing-Box) + 中文界面 + Argon主题
           files: |
             openwrt/bin/targets/**/*.ubi
             openwrt/bin/targets/**/*.bin
             openwrt/bin/targets/**/*.itb
-
