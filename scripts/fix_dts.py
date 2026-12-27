@@ -1,12 +1,5 @@
 import os
 
-# 100% 遵循 FanchmWrt 原生 qualcommax/ipq50xx (Linux 6.12 arm64) 规范的 H3C RT3000 HW-B 设备树
-# 严格复刻真机引脚：
-# - LED: 绿灯 gpio24, 红灯 gpio23
-# - 按键: Reset gpio34, WPS gpio38, 无线拉高 gpio27
-# - 交换机: 外部 QCA8337 (reg 0x11), 复位 gpio26, MDIO1 gpio36/37, Port 1~4 为 LAN1~4, DP1 为 WAN
-# - 闪存: 128MB QSPI-NAND (qpic_nand), 0:art 在 0x780000, uBootKit 大分区 rootfs
-
 dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 /dts-v1/;
 
@@ -258,7 +251,6 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 	};
 };
 
-// MAC0 -> 内置 GE PHY -> WAN 口
 &dp1 {
 	status = "okay";
 	label = "wan";
@@ -267,7 +259,6 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 	nvmem-cell-names = "mac-address";
 };
 
-// MAC1 ---SGMII---> 外部 QCA8337 交换机 CPU 口
 &dp2 {
 	status = "okay";
 	phy-mode = "sgmii";
@@ -438,7 +429,9 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 };
 """
 
-dts_path = "target/linux/qualcommax/files/arch/arm64/boot/dts/qcom/ipq5018-h3c-rt3000.dts"
-with open(dts_path, "w", encoding="utf-8") as f:
-    f.write(dts_content)
-print("已成功生成原生 64位 设备树:", dts_path)
+dts_dir = "target/linux/qualcommax/files/arch/arm64/boot/dts/qcom"
+for fname in ["ipq5018-rt3000.dts", "ipq5018-h3c-rt3000.dts"]:
+    fpath = os.path.join(dts_dir, fname)
+    with open(fpath, "w", encoding="utf-8") as f:
+        f.write(dts_content)
+    print("已成功生成原生 64位 设备树:", fpath)
