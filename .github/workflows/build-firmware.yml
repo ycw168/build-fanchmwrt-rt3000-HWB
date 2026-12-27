@@ -53,16 +53,20 @@ jobs:
           NEW_KVER=$(ls target/linux/generic/config-* | head -n 1 | awk -F'config-' '{print $2}')
           echo "检测到 FanchmWrt 支持的内核版本为: $NEW_KVER"
           
-          # 1. 移除冲突的旧版默认配置文件
+          # 1. 移除不兼容的旧版 5.4 QSDK 补丁与冲突配置文件
+          rm -rf target/linux/ipq50xx/patches*
+          rm -rf target/linux/ipq50xx/files*
           rm -f target/linux/ipq50xx/base-files/etc/config/dropbear
           rm -f target/linux/ipq50xx/base-files/etc/config/firewall
           
-          # 2. 检查主线 ipq50xx 补丁情况，兼容对齐到 6.12
-          echo "=== 检查合入的 ipq50xx 补丁目录 ==="
-          ls -la target/linux/ipq50xx/
-          OLD_PATCH_DIR=$(ls -d target/linux/ipq50xx/patches-* 2>/dev/null | sort -V | tail -n 1)
-          if [ -n "$OLD_PATCH_DIR" ] && [ "$OLD_PATCH_DIR" != "target/linux/ipq50xx/patches-${NEW_KVER}" ]; then
-            mv "$OLD_PATCH_DIR" "target/linux/ipq50xx/patches-${NEW_KVER}"
+          # 2. 直接从 FanchmWrt 自带的 qualcommax 平台提取 100% 兼容 Linux 6.12 的高通 IPQ5018 以太网驱动补丁与源码！
+          if [ -d "target/linux/qualcommax/patches-${NEW_KVER}" ]; then
+            cp -r "target/linux/qualcommax/patches-${NEW_KVER}" "target/linux/ipq50xx/patches-${NEW_KVER}"
+            echo "已成功导入 FanchmWrt 原生 qualcommax 6.12 驱动补丁！"
+          fi
+          if [ -d "target/linux/qualcommax/files" ]; then
+            cp -r "target/linux/qualcommax/files" "target/linux/ipq50xx/files"
+            echo "已成功导入 FanchmWrt 原生 qualcommax 驱动源码文件！"
           fi
           
           # 3. 生成基础设备树并仅保留 h3c_rt3000 机型
@@ -89,12 +93,13 @@ jobs:
             -e "s/wpad-basic-wolfssl/wpad-basic-mbedtls/g" \
             target/linux/ipq50xx/Makefile target/linux/ipq50xx/image/Makefile
           
-          # 6. 合并主线 ipq50xx 内核配置（若拉取成功）与 ipq40xx 底座，开启有线网卡与 QCA8337 DSA 交换机驱动
-          SRC_KCONF=$(ls target/linux/ipq50xx/config-* 2>/dev/null | sort -V | tail -n 1)
-          if [ -n "$SRC_KCONF" ] && [ "$SRC_KCONF" != "target/linux/ipq50xx/config-${NEW_KVER}" ]; then
-            cp "$SRC_KCONF" "target/linux/ipq50xx/config-${NEW_KVER}"
-          elif [ -f "target/linux/ipq40xx/config-${NEW_KVER}" ]; then
+          # 6. 合并 qualcommax (ipq50xx) 的完整 6.12 内核配置（去除 64位 专属项）+ 开启有线网卡与 QCA8337 DSA 交换机
+          rm -f target/linux/ipq50xx/config-*
+          if [ -f "target/linux/ipq40xx/config-${NEW_KVER}" ]; then
             cp "target/linux/ipq40xx/config-${NEW_KVER}" "target/linux/ipq50xx/config-${NEW_KVER}"
+          fi
+          if [ -f "target/linux/qualcommax/config-${NEW_KVER}" ]; then
+            grep -E "CONFIG_.*(QCOM|IPQ|EDMA|PPE|NSS|MDIO|DSA|QCA8K|ATH11K|MTD_NAND)" "target/linux/qualcommax/config-${NEW_KVER}" >> "target/linux/ipq50xx/config-${NEW_KVER}" || true
           fi
           
           cat << EOF >> "target/linux/ipq50xx/config-${NEW_KVER}"
@@ -146,14 +151,13 @@ jobs:
           make toolchain/compile -j$(nproc)
           yes "" | make kernel_oldconfig || true
           
-          # 解包内核并探测主线 ipq5018.dtsi 中是否已合入以太网/MDIO 节点，动态挂载 QCA8337 交换机
+          # 解包并打上 FanchmWrt 原生 qualcommax 6.12 补丁，自动挂载 QCA8337 交换机
           make target/linux/prepare V=s
           KDIR=$(ls -d build_dir/target-*/linux-ipq50xx_arm/linux-* | head -n 1)
           DTSI="$KDIR/arch/arm64/boot/dts/qcom/ipq5018.dtsi"
           echo "=== 探测内核 ipq5018.dtsi 中的网络/MDIO/NAND 标签 ==="
           grep -E "mdio|dp1|dp2|gmac|ethernet|nand" "$DTSI" || true
           
-          # 如果主线补丁已提供 mdio1 / dp1 / dp2（或 mdio / gmac），自动追加外部 QCA8337 DSA 交换机节点
           if grep -q "mdio1:" "$DTSI" && grep -q "dp1:" "$DTSI"; then
             cat << 'DTSEOF' >> target/linux/ipq50xx/dts/ipq5000-rt3000.dts
           &mdio0 {
