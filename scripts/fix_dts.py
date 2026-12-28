@@ -1,12 +1,5 @@
 import os
 
-# 100% 对齐 GL.iNet GL-B3000 (256MB + IPQ5018 + QCN6102) 无线架构的 H3C RT3000 HW-B 设备树
-# 核心修复：
-# 1. 移除导致 Q6 崩溃 (err_smem_ver.2.1) 的 &q6v5_wcss boot-args 参数
-# 2. 为 &wifi 补全 qcom,userpd-subsys-name = "q6v5_wcss_userpd1"
-# 3. 将 5G (&wifi1) 正确映射到 &q6_wcss_pd3 / "q6v5_wcss_userpd3"
-# 4. 完整保留已验证通网的 QCA8337 千兆交换机 (reg 0x10) 与 116MB SMEM 大分区
-
 dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 /dts-v1/;
 
@@ -354,6 +347,13 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 
 &q6v5_wcss {
 	status = "okay";
+
+	boot-args = <
+		0x1	/* type: PCIE0 */
+		4	/* length */
+		3	/* PD id: 3 (匹配 q6_wcss_pd3) */
+		15	/* reset GPIO: 15 */
+		0 0>;
 };
 
 &wifi {
@@ -383,4 +383,4 @@ for fname in ["ipq5018-rt3000.dts", "ipq5018-h3c-rt3000.dts"]:
     fpath = os.path.join(dts_dir, fname)
     with open(fpath, "w", encoding="utf-8") as f:
         f.write(dts_content)
-    print("已成功生成 Q6 无线修复版设备树:", fpath)
+    print("已成功生成最终完美版设备树:", fpath)
