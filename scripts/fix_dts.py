@@ -1,5 +1,12 @@
 import os
 
+# 100% 对齐 GL.iNet GL-B3000 (256MB + IPQ5018 + QCN6102) 无线架构的 H3C RT3000 HW-B 设备树
+# 核心修复：
+# 1. 移除导致 Q6 崩溃 (err_smem_ver.2.1) 的 &q6v5_wcss boot-args 参数
+# 2. 为 &wifi 补全 qcom,userpd-subsys-name = "q6v5_wcss_userpd1"
+# 3. 将 5G (&wifi1) 正确映射到 &q6_wcss_pd3 / "q6v5_wcss_userpd3"
+# 4. 完整保留已验证通网的 QCA8337 千兆交换机 (reg 0x10) 与 116MB SMEM 大分区
+
 dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 /dts-v1/;
 
@@ -275,9 +282,16 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 };
 
 &tlmm {
+	wifi_enable_hog: wifi-enable-hog {
+		gpio-hog;
+		gpios = <27 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "wifi-enable";
+	};
+
 	button_pins: button-state {
 		button-pins {
-			pins = "gpio27", "gpio34", "gpio38";
+			pins = "gpio34", "gpio38";
 			function = "gpio";
 			drive-strength = <8>;
 			bias-pull-up;
@@ -340,19 +354,13 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 
 &q6v5_wcss {
 	status = "okay";
-
-	boot-args = <
-		0x1	/* PCIE0 */
-		4
-		2	/* UPD ID 2 for QCN6102/6122 */
-		15	/* reset GPIO */
-		0 0>;
 };
 
 &wifi {
 	status = "okay";
 
 	qcom,rproc = <&q6_wcss_pd1>;
+	qcom,userpd-subsys-name = "q6v5_wcss_userpd1";
 	qcom,ath11k-calibration-variant = "CMCC-MR3000D-CI";
 	qcom,ath11k-fw-memory-mode = <1>;
 	qcom,bdf-addr = <0x4c400000>;
@@ -361,8 +369,8 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 &wifi1 {
 	status = "okay";
 
-	qcom,rproc = <&q6_wcss_pd2>;
-	qcom,userpd-subsys-name = "q6v5_wcss_userpd2";
+	qcom,rproc = <&q6_wcss_pd3>;
+	qcom,userpd-subsys-name = "q6v5_wcss_userpd3";
 	qcom,ath11k-calibration-variant = "CMCC-MR3000D-CI";
 	qcom,ath11k-fw-memory-mode = <1>;
 	qcom,bdf-addr = <0x4d100000>;
@@ -375,4 +383,4 @@ for fname in ["ipq5018-rt3000.dts", "ipq5018-h3c-rt3000.dts"]:
     fpath = os.path.join(dts_dir, fname)
     with open(fpath, "w", encoding="utf-8") as f:
         f.write(dts_content)
-    print("已成功生成带双频 Wi-Fi 6 校准变体的设备树:", fpath)
+    print("已成功生成 Q6 无线修复版设备树:", fpath)
