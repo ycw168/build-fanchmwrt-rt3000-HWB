@@ -1,5 +1,11 @@
 import os
 
+# 100% 严格对齐 H3C RT3000 HW-B 原厂硬件参数：
+# - 2.4G (&wifi): q6_wcss_pd1 (userpd1)
+# - 5G QCN6102 (&wifi1): q6_wcss_pd2 (userpd2)
+# - 直接使用专用单板 BDF (board-h3c_rt3000)，去掉多余的 calibration-variant 与冲突的 boot-args
+# - QCA8337 千兆交换机 (reg 0x10) + 116MB SMEM 大分区
+
 dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 /dts-v1/;
 
@@ -347,13 +353,6 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 
 &q6v5_wcss {
 	status = "okay";
-
-	boot-args = <
-		0x1	/* type: PCIE0 */
-		4	/* length */
-		3	/* PD id: 3 (匹配 q6_wcss_pd3) */
-		15	/* reset GPIO: 15 */
-		0 0>;
 };
 
 &wifi {
@@ -361,7 +360,6 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 
 	qcom,rproc = <&q6_wcss_pd1>;
 	qcom,userpd-subsys-name = "q6v5_wcss_userpd1";
-	qcom,ath11k-calibration-variant = "CMCC-MR3000D-CI";
 	qcom,ath11k-fw-memory-mode = <1>;
 	qcom,bdf-addr = <0x4c400000>;
 };
@@ -369,9 +367,8 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 &wifi1 {
 	status = "okay";
 
-	qcom,rproc = <&q6_wcss_pd3>;
-	qcom,userpd-subsys-name = "q6v5_wcss_userpd3";
-	qcom,ath11k-calibration-variant = "CMCC-MR3000D-CI";
+	qcom,rproc = <&q6_wcss_pd2>;
+	qcom,userpd-subsys-name = "q6v5_wcss_userpd2";
 	qcom,ath11k-fw-memory-mode = <1>;
 	qcom,bdf-addr = <0x4d100000>;
 	qcom,m3-dump-addr = <0x4df00000>;
@@ -383,4 +380,4 @@ for fname in ["ipq5018-rt3000.dts", "ipq5018-h3c-rt3000.dts"]:
     fpath = os.path.join(dts_dir, fname)
     with open(fpath, "w", encoding="utf-8") as f:
         f.write(dts_content)
-    print("已成功生成最终完美版设备树:", fpath)
+    print("已成功生成原厂 BDF 完整对齐设备树:", fpath)
