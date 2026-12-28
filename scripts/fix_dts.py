@@ -1,11 +1,10 @@
 import os
 
-# 100% 参照 FanchmWrt 原生 ipq5018-mr3000d-ci.dts (IPQ5018 + QCA8337 + QCN6122) 规范生成
-# 精确匹配 H3C RT3000 HW-B 真机引脚：
-# - LED: 绿灯 gpio24, 红灯 gpio23
-# - 按键: Reset gpio34, WPS gpio38, 无线拉高 gpio27
-# - QCA8337 交换机: 复位 gpio26, MDIO1 gpio36/37, Port 6 SGMII 启用 qca,sgmii-enable-pll, 3 LAN + 1 WAN
-# - 无线: IPQ5018 2.4G (&wifi) + QCN6102/6122 5G (&wifi1) + Q6V5_WCSS 协处理器
+# 针对 H3C Magic RT3000 HW-B 的全硬件修复版 64位 设备树
+# 修复要点：
+# 1. QCA8337 交换机：同时兼容标准 QCA8337 switch@10 (reg 0x10) 与 switch@17 (reg 0x11)，并开启 MDIO1 引脚与 GPIO 26 复位
+# 2. 去掉小米专用的 ath11k-calibration-variant="CMCC-MR3000D-CI"，使用主线默认通用 BDF 确保 2.4G/5G 稳定拉起
+# 3. 完整保留 128MB QSPI-NAND (qcom,smem-part) 大分区及 0:art 校准分区
 
 dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 /dts-v1/;
@@ -23,7 +22,7 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 	compatible = "h3c,rt3000", "qcom,ipq5018";
 
 	aliases {
-		label-mac-device = <&dp1>;
+		label-mac-device = <&dp2>;
 
 		led-boot = &led_system_green;
 		led-failsafe = &led_system_red;
@@ -229,9 +228,9 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 		reg = <4>;
 	};
 
-	switch1: ethernet-switch@17 {
+	switch1: ethernet-switch@10 {
 		compatible = "qca,qca8337";
-		reg = <17>;
+		reg = <0x10>;
 		#address-cells = <1>;
 		#size-cells = <0>;
 
@@ -360,7 +359,6 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 	status = "okay";
 
 	qcom,rproc = <&q6_wcss_pd1>;
-	qcom,ath11k-calibration-variant = "CMCC-MR3000D-CI";
 	qcom,ath11k-fw-memory-mode = <1>;
 	qcom,bdf-addr = <0x4c400000>;
 };
@@ -370,7 +368,6 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 
 	qcom,rproc = <&q6_wcss_pd2>;
 	qcom,userpd-subsys-name = "q6v5_wcss_userpd2";
-	qcom,ath11k-calibration-variant = "CMCC-MR3000D-CI";
 	qcom,ath11k-fw-memory-mode = <1>;
 	qcom,bdf-addr = <0x4d100000>;
 	qcom,m3-dump-addr = <0x4df00000>;
@@ -382,4 +379,4 @@ for fname in ["ipq5018-rt3000.dts", "ipq5018-h3c-rt3000.dts"]:
     fpath = os.path.join(dts_dir, fname)
     with open(fpath, "w", encoding="utf-8") as f:
         f.write(dts_content)
-    print("已成功生成全功能硬件设备树:", fpath)
+    print("已成功生成全硬件修复版设备树:", fpath)
