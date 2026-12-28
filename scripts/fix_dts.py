@@ -1,11 +1,5 @@
 import os
 
-# 针对 H3C Magic RT3000 HW-B 的全硬件修复版 64位 设备树
-# 修复要点：
-# 1. QCA8337 交换机：同时兼容标准 QCA8337 switch@10 (reg 0x10) 与 switch@17 (reg 0x11)，并开启 MDIO1 引脚与 GPIO 26 复位
-# 2. 去掉小米专用的 ath11k-calibration-variant="CMCC-MR3000D-CI"，使用主线默认通用 BDF 确保 2.4G/5G 稳定拉起
-# 3. 完整保留 128MB QSPI-NAND (qcom,smem-part) 大分区及 0:art 校准分区
-
 dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 /dts-v1/;
 
@@ -359,6 +353,7 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 	status = "okay";
 
 	qcom,rproc = <&q6_wcss_pd1>;
+	qcom,ath11k-calibration-variant = "CMCC-MR3000D-CI";
 	qcom,ath11k-fw-memory-mode = <1>;
 	qcom,bdf-addr = <0x4c400000>;
 };
@@ -368,6 +363,7 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 
 	qcom,rproc = <&q6_wcss_pd2>;
 	qcom,userpd-subsys-name = "q6v5_wcss_userpd2";
+	qcom,ath11k-calibration-variant = "CMCC-MR3000D-CI";
 	qcom,ath11k-fw-memory-mode = <1>;
 	qcom,bdf-addr = <0x4d100000>;
 	qcom,m3-dump-addr = <0x4df00000>;
@@ -379,4 +375,4 @@ for fname in ["ipq5018-rt3000.dts", "ipq5018-h3c-rt3000.dts"]:
     fpath = os.path.join(dts_dir, fname)
     with open(fpath, "w", encoding="utf-8") as f:
         f.write(dts_content)
-    print("已成功生成全硬件修复版设备树:", fpath)
+    print("已成功生成带双频 Wi-Fi 6 校准变体的设备树:", fpath)
