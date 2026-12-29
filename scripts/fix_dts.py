@@ -1,8 +1,8 @@
 import os
 
 # 100% 严格对齐 H3C RT3000 HW-B (主线标识 H3C-Magic-RC3000-v1) 硬件参数：
-# - 2.4G (&wifi): q6_wcss_pd1 (userpd1) + H3C-Magic-RC3000-v1 主线专用 BDF
-# - 5G QCN6102 (&wifi1): q6_wcss_pd2 (userpd2) + H3C-Magic-RC3000-v1 主线专用 BDF
+# - 2.4G (&wifi): q6_wcss_pd1 (userpd1) + 256MB低内存模式(2) + H3C-Magic-RC3000-v1 主线专用 BDF
+# - 5G QCN6102 (&wifi1): q6_wcss_pd2 (userpd2) + 0x4d200000 对齐地址 + H3C-Magic-RC3000-v1 主线专用 BDF
 # - QCA8337 千兆交换机 (reg 0x10) + 116MB SMEM 大分区
 
 dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
@@ -359,7 +359,7 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 
 	qcom,rproc = <&q6_wcss_pd1>;
 	qcom,userpd-subsys-name = "q6v5_wcss_userpd1";
-	qcom,ath11k-fw-memory-mode = <1>;
+	qcom,ath11k-fw-memory-mode = <2>;
 	qcom,bdf-addr = <0x4c400000>;
 	qcom,ath11k-calibration-variant = "H3C-Magic-RC3000-v1";
 };
@@ -369,8 +369,8 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 
 	qcom,rproc = <&q6_wcss_pd2>;
 	qcom,userpd-subsys-name = "q6v5_wcss_userpd2";
-	qcom,ath11k-fw-memory-mode = <1>;
-	qcom,bdf-addr = <0x4d100000>;
+	qcom,ath11k-fw-memory-mode = <2>;
+	qcom,bdf-addr = <0x4d200000>;
 	qcom,m3-dump-addr = <0x4df00000>;
 	qcom,ath11k-calibration-variant = "H3C-Magic-RC3000-v1";
 };
