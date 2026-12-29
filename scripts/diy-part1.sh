@@ -1,13 +1,13 @@
 #!/bin/bash
 
 # 1. 添加 PassWall2 官方软件包与依赖源
-PW_PKG_URL="https://github.com"
-PW2_URL="https://github.com"
+PW_PKG_URL="https://github.com""/Openwrt-Passwall/openwrt-passwall-packages.git"
+PW2_URL="https://github.com""/Openwrt-Passwall/openwrt-passwall2.git"
 echo "src-git passwall_packages ${PW_PKG_URL}" >> feeds.conf.default
 echo "src-git passwall2 ${PW2_URL}" >> feeds.conf.default
 
 # 2. 获取 H3C RT3000 专用射频 BDF 并注册为标准 ipq-wifi-h3c_rt3000 软件包
-SRC_URL="https://github.com"
+SRC_URL="https://github.com""/FlyFish-go/H3C-RT3000-Product-R1.git"
 git clone --depth=1 "$SRC_URL" /tmp/rt3000-src
 
 mkdir -p package/firmware/ipq-wifi
