@@ -361,6 +361,7 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 	qcom,userpd-subsys-name = "q6v5_wcss_userpd1";
 	qcom,ath11k-fw-memory-mode = <2>;
 	qcom,bdf-addr = <0x4c400000>;
+	qcom,m3-dump-addr = <0x4d100000>;
 	qcom,ath11k-calibration-variant = "H3C-Magic-RC3000-v1";
 };
 
