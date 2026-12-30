@@ -119,12 +119,27 @@ jobs:
           echo '=== Imported ath11k patches ==='
           ls package/kernel/mac80211/patches/ath11k/ | grep -E '^(903|907|912|913|914|915|916|920|921|922|923|924|925)-'
 
+      - name: Restore OpenWrt download cache
+        uses: actions/cache/restore@v4
+        with:
+          path: openwrt/dl
+          key: openwrt-dl-ipq50xx-${{ hashFiles('openwrt/feeds.conf.default', 'openwrt/.config') }}
+          restore-keys: |
+            openwrt-dl-ipq50xx-
+
       - name: Download packages
         run: |
           cd openwrt
-          make download -j$(nproc) V=s
+          make download -j16 V=s
           find dl -size -1024c -exec ls -l {} \;
           find dl -size -1024c -exec rm -f {} \;
+
+      - name: Save OpenWrt download cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: openwrt/dl
+          key: openwrt-dl-ipq50xx-${{ hashFiles('openwrt/feeds.conf.default', 'openwrt/.config') }}
 
       - name: Compile firmware
         run: |
