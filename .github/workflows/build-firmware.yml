@@ -31,10 +31,10 @@ jobs:
 
       - name: Clone FanchmWrt source code
         run: |
-          REPO_URL="https://github.com""/fanchmwrt/fanchmwrt.git"
+          REPO_URL="https://github.com/fanchmwrt/fanchmwrt.git"
           git clone --depth=1 "$REPO_URL" openwrt
 
-      - name: Run DIY script & add PassWall2 feed
+      - name: Run DIY script and add PassWall2 feed
         run: |
           chmod +x ./scripts/diy-part1.sh
           cd openwrt
@@ -47,47 +47,77 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
-      - name: Register H3C RT3000 HW-B in Native qualcommax/ipq50xx
+      - name: Import IPQ5018 QCN6122 multi-PD ath11k patches
+        run: |
+          git clone --depth=1 \
+            https://github.com/FlyFish-go/H3C-Magic-NSS.git \
+            /tmp/h3c-magic-nss
+
+          mkdir -p openwrt/package/kernel/mac80211/patches/ath11k
+
+          for p in \
+            903-ath11k-support-setting-FW-memory-mode-via-DT.patch \
+            907-wifi-ath11k-disable-coldboot-calibration-for-ipq5018.patch \
+            912-wifi-ath11k-add-support-for-loading-m3-mbn-firmware.patch \
+            913-wifi-ath11k-add-ability-to-set-bdf-and-m3-dump-memory-addresses.patch \
+            914-wifi-ath11k-register-userpd-interrupts-and-smem-entries.patch \
+            915-wifi-ath11k-power-up-userpd.patch \
+            916-wifi-ath11k-power-down-userpd.patch \
+            920-wifi-ath11k-add-hw-params-for-qcn6122.patch \
+            921-wifi-ath11k-add-hal-regs-for-qcn6122.patch \
+            922-wifi-ath11k-add-hw-ring-mask-for-qcn6122.patch \
+            923-wifi-ath11k-update-hif-and-pci-ops-for-qcn6122.patch \
+            924-wifi-ath11k-add-multipd-support-for-qcn6122.patch \
+            925-wifi-ath11k-add-qcn6122-device-support.patch
+          do
+            cp "/tmp/h3c-magic-nss/package/kernel/mac80211/patches/ath11k/$p" \
+               "openwrt/package/kernel/mac80211/patches/ath11k/$p"
+          done
+
+      - name: Register H3C RT3000 HW-B
         run: |
           cd openwrt
-          # 1. 写入 Q6 无线与交换机完整修复版 64位设备树
+
           python3 ../scripts/fix_dts.py
-          
-          # 2. 将 h3c,rt3000 注册进 02_network 网络接口初始化脚本（激活 3 LAN + 1 WAN）
+
           sed -i 's/cmcc,mr3000d-ci|/cmcc,mr3000d-ci|\\\n\th3c,rt3000|/' \
             target/linux/qualcommax/ipq50xx/base-files/etc/board.d/02_network
-          
-          # 3. 将 h3c,rt3000 注册进 11-ath11k-caldata 无线校准提取脚本（提取 2.4G 与 5G 射频校准与 MAC）
+
           sed -i 's/cmcc,mr3000d-ci)/cmcc,mr3000d-ci|\\\n\th3c,rt3000)/g' \
             target/linux/qualcommax/ipq50xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata
-          
-          # 4. 在原生 ipq50xx.mk 中注册 h3c_rt3000 机型
+
           cat << 'MKEOF' >> target/linux/qualcommax/image/ipq50xx.mk
 
-          define Device/h3c_rt3000
-          	$(call Device/FitImageLzma)
-          	$(call Device/UbiFit)
-          	DEVICE_VENDOR := H3C
-          	DEVICE_MODEL := Magic RT3000 HW-B
-          	DEVICE_DTS_CONFIG := config@mp02.1
-          	SOC := ipq5018
-          	BLOCKSIZE := 128k
-          	PAGESIZE := 2048
-          	IMAGE_SIZE := 118784k
-          	NAND_SIZE := 128m
-          	SUPPORTED_DEVICES := h3c,rt3000
-          	DEVICE_PACKAGES := ath11k-firmware-ipq5018-qcn6122 kmod-ath11k-pci kmod-dsa-qca8k
-          endef
-          TARGET_DEVICES += h3c_rt3000
-          MKEOF
-          
-          # 5. 清理缓存并加载完整配置
+define Device/h3c_rt3000
+	$(call Device/FitImageLzma)
+	$(call Device/UbiFit)
+	DEVICE_VENDOR := H3C
+	DEVICE_MODEL := Magic RT3000 HW-B
+	DEVICE_DTS_CONFIG := config@mp02.1
+	SOC := ipq5018
+	BLOCKSIZE := 128k
+	PAGESIZE := 2048
+	IMAGE_SIZE := 118784k
+	NAND_SIZE := 128m
+	SUPPORTED_DEVICES := h3c,rt3000
+	DEVICE_PACKAGES := ath11k-firmware-ipq5018-qcn6122 kmod-ath11k-ahb kmod-ath11k-pci kmod-dsa-qca8k
+endef
+TARGET_DEVICES += h3c_rt3000
+MKEOF
+
           rm -rf tmp
           cp ../configs/rt3000.config .config
           make defconfig
-          
-          echo "=== 确认最终生效的配置 ==="
-          grep -E "CONFIG_TARGET_qualcommax|h3c_rt3000|ipq-wifi|passwall2" .config || true
+
+          echo '=== WiFi configuration ==='
+          grep -E 'CONFIG_PACKAGE_(ath11k|ipq-wifi)' .config || true
+
+          test "$(grep -c '^CONFIG_PACKAGE_ath11k-firmware-ipq5018-qcn6122=y' .config)" = 1
+          ! grep -q '^CONFIG_PACKAGE_ath11k-firmware-ipq5018=y' .config
+          ! grep -q '^CONFIG_PACKAGE_ath11k-firmware-qcn6122=y' .config
+
+          echo '=== Imported ath11k patches ==='
+          ls package/kernel/mac80211/patches/ath11k/ | grep -E '^(903|907|912|913|914|915|916|920|921|922|923|924|925)-'
 
       - name: Download packages
         run: |
@@ -114,10 +144,11 @@ jobs:
           tag_name: FanchmWrt-RT3000-Full-${{ github.run_number }}
           name: FanchmWrt H3C RT3000 HW-B 完整功能版 (#${{ github.run_number }})
           body: |
-            - **适用机型**: H3C RT3000 HW-B (IPQ5000 + QCA8337 + QCN6102)
-            - **架构内核**: ARM64 (qualcommax/ipq50xx) / Linux 6.12
-            - **已全量驱动**: 3 LAN + 1 WAN (QCA8337 DSA) + 2.4G/5G Wi-Fi 6 + 116MB 大分区
-            - **内置软件**: PassWall2 + 中文界面 + Argon主题 + ZRAM
+            - 适用机型：H3C RT3000 HW-B
+            - Linux 6.12 / ARM64
+            - IPQ5018 + QCN6122 multi-PD ath11k
+            - QCA8337 DSA
+            - PassWall2 + 中文界面 + Argon + ZRAM
           files: |
             openwrt/bin/targets/**/*.ubi
             openwrt/bin/targets/**/*.bin
