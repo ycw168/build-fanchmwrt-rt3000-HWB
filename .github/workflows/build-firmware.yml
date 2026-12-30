@@ -87,23 +87,23 @@ jobs:
             target/linux/qualcommax/ipq50xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata
 
           cat << 'MKEOF' >> target/linux/qualcommax/image/ipq50xx.mk
-
-define Device/h3c_rt3000
-	$(call Device/FitImageLzma)
-	$(call Device/UbiFit)
-	DEVICE_VENDOR := H3C
-	DEVICE_MODEL := Magic RT3000 HW-B
-	DEVICE_DTS_CONFIG := config@mp02.1
-	SOC := ipq5018
-	BLOCKSIZE := 128k
-	PAGESIZE := 2048
-	IMAGE_SIZE := 118784k
-	NAND_SIZE := 128m
-	SUPPORTED_DEVICES := h3c,rt3000
-	DEVICE_PACKAGES := ath11k-firmware-ipq5018-qcn6122 kmod-ath11k-ahb kmod-ath11k-pci kmod-dsa-qca8k
-endef
-TARGET_DEVICES += h3c_rt3000
-MKEOF
+          
+          define Device/h3c_rt3000
+          	$(call Device/FitImageLzma)
+          	$(call Device/UbiFit)
+          	DEVICE_VENDOR := H3C
+          	DEVICE_MODEL := Magic RT3000 HW-B
+          	DEVICE_DTS_CONFIG := config@mp02.1
+          	SOC := ipq5018
+          	BLOCKSIZE := 128k
+          	PAGESIZE := 2048
+          	IMAGE_SIZE := 118784k
+          	NAND_SIZE := 128m
+          	SUPPORTED_DEVICES := h3c,rt3000
+          	DEVICE_PACKAGES := ath11k-firmware-ipq5018-qcn6122 kmod-ath11k-ahb kmod-ath11k-pci kmod-dsa-qca8k
+          endef
+          TARGET_DEVICES += h3c_rt3000
+          MKEOF
 
           rm -rf tmp
           cp ../configs/rt3000.config .config
