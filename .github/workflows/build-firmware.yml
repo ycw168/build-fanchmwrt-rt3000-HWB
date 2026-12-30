@@ -31,7 +31,8 @@ jobs:
 
       - name: Clone FanchmWrt source code
         run: |
-          REPO_URL="https://github.com"
+          GH_HOST="https://github.com"
+          REPO_URL="${GH_HOST}/fanchmwrt/fanchmwrt.git"
           git clone --depth=1 "$REPO_URL" openwrt
 
       - name: Run DIY script and add PassWall2 feed
@@ -49,8 +50,9 @@ jobs:
 
       - name: Import IPQ5018 QCN6122 multi-PD ath11k patches
         run: |
+          GH_HOST="https://github.com"
           git clone --depth=1 \
-            https://github.com \
+            "${GH_HOST}/FlyFish-go/H3C-Magic-NSS.git" \
             /tmp/h3c-magic-nss
 
           mkdir -p openwrt/package/kernel/mac80211/patches/ath11k
@@ -131,11 +133,11 @@ jobs:
         run: |
           mkdir -p openwrt/dl
           FILE_NAME="ath11k-legacy-firmware-2024-03-14-795809c7.tar.zst"
+          DL_URL="https://openwrt.org{FILE_NAME}"
           if [ ! -f "openwrt/dl/$FILE_NAME" ]; then
             sudo apt-get update && sudo apt-get install -y aria2
             aria2c -x 16 -s 16 -k 1M --enable-http2=false --max-tries=5 --retry-wait=3 \
-              -d openwrt/dl -o "$FILE_NAME" \
-              "https://openwrt.org" || true
+              -d openwrt/dl -o "$FILE_NAME" "$DL_URL" || true
           fi
 
       - name: Download packages
