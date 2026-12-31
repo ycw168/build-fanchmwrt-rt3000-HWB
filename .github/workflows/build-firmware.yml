@@ -67,8 +67,8 @@ jobs:
           txt = open(p).read()
           cmd = (
               '\t$(SED) "/sk_requests_wifi_status/,+3d" $(PKG_BUILD_DIR)/backport-include/net/sock.h\n'
-              '\t$(SED) "1i #include <linux/jhash.h>" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/mac.c\n'
-              '\trm -f $(PKG_BUILD_DIR)/include/uapi/linux/mptcp_pm.h\n'
+              '\tfind $(PKG_BUILD_DIR)/backport-include -name "*mptcp*" -delete\n'
+              '\t$(SED) "1i #include <uapi/linux/mptcp_pm.h>\\n#include <linux/jhash.h>" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/mac.c\n'
               '\tfind $(PKG_BUILD_DIR) -name "Makefile*" -exec $(SED) "s/-Werror//g" {} +\n'
           )
           if "define Build/Prepare" in txt:
