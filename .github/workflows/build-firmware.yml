@@ -62,6 +62,14 @@ jobs:
             cp -r /tmp/h3c-magic-nss/package/firmware/ath11k-firmware openwrt/package/firmware/ath11k-firmware
           fi
 
+          cat << 'EOF' >> openwrt/package/kernel/mac80211/Makefile
+
+          define Hooks/FixSock612
+          	sed -i '/sk_requests_wifi_status/,+3d' $(PKG_BUILD_DIR)/backport-include/net/sock.h
+          endef
+          Hooks/Prepare/Post += FixSock612
+          EOF
+
       - name: Register H3C RT3000 HW-B
         run: |
           cd openwrt
