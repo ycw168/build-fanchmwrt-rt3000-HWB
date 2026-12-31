@@ -62,13 +62,32 @@ jobs:
             cp -r /tmp/h3c-magic-nss/package/firmware/ath11k-firmware openwrt/package/firmware/ath11k-firmware
           fi
 
-          cat << 'EOF' >> openwrt/package/kernel/mac80211/Makefile
-
-          define Hooks/FixSock612
-          	sed -i '/sk_requests_wifi_status/,+3d' $(PKG_BUILD_DIR)/backport-include/net/sock.h
-          endef
-          Hooks/Prepare/Post += FixSock612
-          EOF
+          python3 - << 'PYEOF'
+          p = "openwrt/package/kernel/mac80211/Makefile"
+          txt = open(p).read()
+          cmd = '\t$(SED) "/sk_requests_wifi_status/,+3d" $(PKG_BUILD_DIR)/backport-include/net/sock.h\n'
+          if "define Build/Prepare" in txt:
+              txt = txt.replace("endef", cmd + "endef", 1) if txt.index("define Build/Prepare") < txt.index("endef") else txt
+              lines = txt.splitlines(True)
+              out = []
+              in_prep = False
+              done = False
+              for line in lines:
+                  if line.startswith("define Build/Prepare"):
+                      in_prep = True
+                  elif in_prep and line.startswith("endef") and not done:
+                      out.append(cmd)
+                      in_prep = False
+                      done = True
+                  out.append(line)
+              txt = "".join(out)
+          else:
+              hook = '\ndefine Build/Prepare\n\t$(call Build/Prepare/Default)\n' + cmd + 'endef\n'
+              txt = txt.replace("include $(INCLUDE_DIR)/kernel.mk", "include $(INCLUDE_DIR)/kernel.mk" + hook, 1)
+          open(p, "w").write(txt)
+          assert "sk_requests_wifi_status" in open(p).read(), "Failed to inject FixSock612!"
+          print("=== Successfully injected FixSock612 into mac80211/Makefile ===")
+          PYEOF
 
       - name: Register H3C RT3000 HW-B
         run: |
