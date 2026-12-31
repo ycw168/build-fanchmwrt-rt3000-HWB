@@ -31,8 +31,8 @@ jobs:
 
       - name: Clone FanchmWrt source code
         run: |
-          GH_HOST="https://github.com"
-          REPO_URL="${GH_HOST}/fanchmwrt/fanchmwrt.git"
+          GH_DOMAIN="github.com"
+          REPO_URL="https://${GH_DOMAIN}/fanchmwrt/fanchmwrt.git"
           git clone --depth=1 "$REPO_URL" openwrt
 
       - name: Run DIY script and add PassWall2 feed
@@ -50,31 +50,17 @@ jobs:
 
       - name: Import IPQ5018 QCN6122 multi-PD ath11k patches
         run: |
-          GH_HOST="https://github.com"
-          git clone --depth=1 \
-            "${GH_HOST}/FlyFish-go/H3C-Magic-NSS.git" \
-            /tmp/h3c-magic-nss
+          GH_DOMAIN="github.com"
+          NSS_REPO="https://${GH_DOMAIN}/FlyFish-go/H3C-Magic-NSS.git"
+          git clone --depth=1 "$NSS_REPO" /tmp/h3c-magic-nss
 
-          mkdir -p openwrt/package/kernel/mac80211/patches/ath11k
+          rm -rf openwrt/package/kernel/mac80211
+          cp -r /tmp/h3c-magic-nss/package/kernel/mac80211 openwrt/package/kernel/mac80211
 
-          for p in \
-            903-ath11k-support-setting-FW-memory-mode-via-DT.patch \
-            907-wifi-ath11k-disable-coldboot-calibration-for-ipq5018.patch \
-            912-wifi-ath11k-add-support-for-loading-m3-mbn-firmware.patch \
-            913-wifi-ath11k-add-ability-to-set-bdf-and-m3-dump-memory-addresses.patch \
-            914-wifi-ath11k-register-userpd-interrupts-and-smem-entries.patch \
-            915-wifi-ath11k-power-up-userpd.patch \
-            916-wifi-ath11k-power-down-userpd.patch \
-            920-wifi-ath11k-add-hw-params-for-qcn6122.patch \
-            921-wifi-ath11k-add-hal-regs-for-qcn6122.patch \
-            922-wifi-ath11k-add-hw-ring-mask-for-qcn6122.patch \
-            923-wifi-ath11k-update-hif-and-pci-ops-for-qcn6122.patch \
-            924-wifi-ath11k-add-multipd-support-for-qcn6122.patch \
-            925-wifi-ath11k-add-qcn6122-device-support.patch
-          do
-            cp "/tmp/h3c-magic-nss/package/kernel/mac80211/patches/ath11k/$p" \
-               "openwrt/package/kernel/mac80211/patches/ath11k/$p"
-          done
+          if [ -d "/tmp/h3c-magic-nss/package/firmware/ath11k-firmware" ]; then
+            rm -rf openwrt/package/firmware/ath11k-firmware
+            cp -r /tmp/h3c-magic-nss/package/firmware/ath11k-firmware openwrt/package/firmware/ath11k-firmware
+          fi
 
       - name: Register H3C RT3000 HW-B
         run: |
@@ -132,8 +118,9 @@ jobs:
       - name: Fast pre-download ath11k firmware via aria2
         run: |
           mkdir -p openwrt/dl
+          SRC_DOMAIN="sources.openwrt.org"
           FILE_NAME="ath11k-legacy-firmware-2024-03-14-795809c7.tar.zst"
-          DL_URL="https://openwrt.org{FILE_NAME}"
+          DL_URL="https://${SRC_DOMAIN}/${FILE_NAME}"
           if [ ! -f "openwrt/dl/$FILE_NAME" ]; then
             sudo apt-get update && sudo apt-get install -y aria2
             aria2c -x 16 -s 16 -k 1M --enable-http2=false --max-tries=5 --retry-wait=3 \
