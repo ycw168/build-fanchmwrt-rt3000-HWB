@@ -69,6 +69,8 @@ jobs:
               '\t$(SED) "s/sk_requests_wifi_status/backport_sk_requests_wifi_status/g" $(PKG_BUILD_DIR)/backport-include/net/sock.h\n'
               '\tfind $(PKG_BUILD_DIR)/backport-include -name "*mptcp*" -delete\n'
               '\t$(SED) "1i #include <linux/jhash.h>" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/core.h\n'
+              '\t$(SED) "s/qcom_mdt_load_no_init(ab->dev, m3_fw, m3_fw_name, mem_region,/qcom_mdt_load_no_init(ab->dev, m3_fw, m3_fw_name, 0, mem_region,/g" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/ahb.c\n'
+              '\t$(SED) "s/mem_phys, mem_size);/mem_phys, mem_size, NULL);/g" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/ahb.c\n'
               '\tfind $(PKG_BUILD_DIR) -name "Makefile*" -exec $(SED) "s/-Werror//g" {} +\n'
           )
           if "define Build/Prepare" in txt:
@@ -90,8 +92,8 @@ jobs:
               txt = txt.replace("include $(INCLUDE_DIR)/kernel.mk", "include $(INCLUDE_DIR)/kernel.mk" + hook, 1)
           txt = txt.replace("-Werror", "-Wno-error")
           open(p, "w").write(txt)
-          assert "backport_sk_requests_wifi_status" in open(p).read(), "Failed to inject Linux 6.12 compatibility fixes!"
-          print("=== Verified: All Linux 6.12 compatibility fixes injected cleanly ===")
+          assert "qcom_mdt_load_no_init" in open(p).read(), "Failed to inject ahb.c mdt_load fix!"
+          print("=== Verified: All Linux 6.12 fixes including ahb.c injected cleanly ===")
           PYEOF
 
       - name: Register H3C RT3000 HW-B
