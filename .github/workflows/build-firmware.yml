@@ -62,6 +62,13 @@ jobs:
             cp -r /tmp/h3c-magic-nss/package/firmware/ath11k-firmware openwrt/package/firmware/ath11k-firmware
           fi
 
+          # 自动检索并导入 H3C-Magic-NSS 中实现 qcom_scm_pas_set_wifi_power_node 的内核补丁
+          mkdir -p openwrt/target/linux/qualcommax/patches-6.12
+          grep -rl "qcom_scm_pas_set_wifi_power_node" /tmp/h3c-magic-nss/target/linux/ | while read patch_file; do
+            echo "=== Importing kernel SCM patch: $patch_file ==="
+            cp "$patch_file" openwrt/target/linux/qualcommax/patches-6.12/
+          done
+
           python3 - << 'PYEOF'
           p = "openwrt/package/kernel/mac80211/Makefile"
           txt = open(p).read()
