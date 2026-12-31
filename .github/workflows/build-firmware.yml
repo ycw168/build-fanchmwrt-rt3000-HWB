@@ -66,9 +66,9 @@ jobs:
           p = "openwrt/package/kernel/mac80211/Makefile"
           txt = open(p).read()
           cmd = (
-              '\t$(SED) "/sk_requests_wifi_status/,+3d" $(PKG_BUILD_DIR)/backport-include/net/sock.h\n'
+              '\t$(SED) "s/sk_requests_wifi_status/backport_sk_requests_wifi_status/g" $(PKG_BUILD_DIR)/backport-include/net/sock.h\n'
               '\tfind $(PKG_BUILD_DIR)/backport-include -name "*mptcp*" -delete\n'
-              '\t$(SED) "1i #include <uapi/linux/mptcp_pm.h>\\n#include <linux/jhash.h>" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/mac.c\n'
+              '\t$(SED) "1i #include <linux/jhash.h>" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/core.h\n'
               '\tfind $(PKG_BUILD_DIR) -name "Makefile*" -exec $(SED) "s/-Werror//g" {} +\n'
           )
           if "define Build/Prepare" in txt:
@@ -90,8 +90,8 @@ jobs:
               txt = txt.replace("include $(INCLUDE_DIR)/kernel.mk", "include $(INCLUDE_DIR)/kernel.mk" + hook, 1)
           txt = txt.replace("-Werror", "-Wno-error")
           open(p, "w").write(txt)
-          assert "mptcp_pm.h" in open(p).read(), "Failed to inject mptcp_pm.h fix!"
-          print("=== Successfully injected all Linux 6.12 fixes into mac80211/Makefile ===")
+          assert "backport_sk_requests_wifi_status" in open(p).read(), "Failed to inject Linux 6.12 compatibility fixes!"
+          print("=== Verified: All Linux 6.12 compatibility fixes injected cleanly ===")
           PYEOF
 
       - name: Register H3C RT3000 HW-B
