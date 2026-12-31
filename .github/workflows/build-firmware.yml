@@ -65,9 +65,8 @@ jobs:
           python3 - << 'PYEOF'
           p = "openwrt/package/kernel/mac80211/Makefile"
           txt = open(p).read()
-          cmd = '\t$(SED) "/sk_requests_wifi_status/,+3d" $(PKG_BUILD_DIR)/backport-include/net/sock.h\n'
+          cmd = '\t$(SED) "/sk_requests_wifi_status/,+3d" $(PKG_BUILD_DIR)/backport-include/net/sock.h\n\t$(SED) "1i #include <linux/jhash.h>" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/mac.c\n'
           if "define Build/Prepare" in txt:
-              txt = txt.replace("endef", cmd + "endef", 1) if txt.index("define Build/Prepare") < txt.index("endef") else txt
               lines = txt.splitlines(True)
               out = []
               in_prep = False
@@ -85,8 +84,8 @@ jobs:
               hook = '\ndefine Build/Prepare\n\t$(call Build/Prepare/Default)\n' + cmd + 'endef\n'
               txt = txt.replace("include $(INCLUDE_DIR)/kernel.mk", "include $(INCLUDE_DIR)/kernel.mk" + hook, 1)
           open(p, "w").write(txt)
-          assert "sk_requests_wifi_status" in open(p).read(), "Failed to inject FixSock612!"
-          print("=== Successfully injected FixSock612 into mac80211/Makefile ===")
+          assert "jhash.h" in open(p).read(), "Failed to inject jhash fix!"
+          print("=== Successfully injected FixSock612 and jhash.h fix into mac80211/Makefile ===")
           PYEOF
 
       - name: Register H3C RT3000 HW-B
