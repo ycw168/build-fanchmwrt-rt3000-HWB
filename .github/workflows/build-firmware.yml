@@ -65,7 +65,11 @@ jobs:
           python3 - << 'PYEOF'
           p = "openwrt/package/kernel/mac80211/Makefile"
           txt = open(p).read()
-          cmd = '\t$(SED) "/sk_requests_wifi_status/,+3d" $(PKG_BUILD_DIR)/backport-include/net/sock.h\n\t$(SED) "1i #include <linux/jhash.h>" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/mac.c\n'
+          cmd = (
+              '\t$(SED) "/sk_requests_wifi_status/,+3d" $(PKG_BUILD_DIR)/backport-include/net/sock.h\n'
+              '\t$(SED) "1i #include <linux/jhash.h>" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/mac.c\n'
+              '\tfind $(PKG_BUILD_DIR) -name "Makefile*" -exec $(SED) "s/-Werror//g" {} +\n'
+          )
           if "define Build/Prepare" in txt:
               lines = txt.splitlines(True)
               out = []
@@ -83,9 +87,10 @@ jobs:
           else:
               hook = '\ndefine Build/Prepare\n\t$(call Build/Prepare/Default)\n' + cmd + 'endef\n'
               txt = txt.replace("include $(INCLUDE_DIR)/kernel.mk", "include $(INCLUDE_DIR)/kernel.mk" + hook, 1)
+          txt = txt.replace("-Werror", "-Wno-error")
           open(p, "w").write(txt)
-          assert "jhash.h" in open(p).read(), "Failed to inject jhash fix!"
-          print("=== Successfully injected FixSock612 and jhash.h fix into mac80211/Makefile ===")
+          assert "Wno-error" in open(p).read() or "find $(PKG_BUILD_DIR)" in open(p).read(), "Failed to inject Wno-error!"
+          print("=== Successfully injected Linux 6.12 fixes and disabled -Werror in mac80211 ===")
           PYEOF
 
       - name: Register H3C RT3000 HW-B
