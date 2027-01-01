@@ -84,6 +84,8 @@ jobs:
               '\t$(SED) "s/qcom_scm_pas_set_wifi_power_node/qcom_scm_pas_set_wifi_power_mode/g" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/ahb.c\n'
               '\t$(SED) "s/qcom_mdt_load_no_init(ab->dev, m3_fw, m3_fw_name, mem_region,/qcom_mdt_load_no_init(ab->dev, m3_fw, m3_fw_name, 0, mem_region,/g" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/ahb.c\n'
               '\t$(SED) "s/mem_phys, mem_size);/mem_phys, mem_size, NULL);/g" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/ahb.c\n'
+              '\tfind $(PKG_BUILD_DIR)/net/wireless -name "*.c" -exec $(SED) "s/->netns_local = true;/->features |= NETIF_F_NETNS_LOCAL;/g" {} +\n'
+              '\tfind $(PKG_BUILD_DIR)/net/wireless -name "*.c" -exec $(SED) "s/->netns_local = false;/->features \\&= ~NETIF_F_NETNS_LOCAL;/g" {} +\n'
               '\tfind $(PKG_BUILD_DIR) -name "Makefile*" -exec $(SED) "s/-Werror//g" {} +\n'
           )
           if "define Build/Prepare" in txt:
@@ -105,8 +107,8 @@ jobs:
               txt = txt.replace("include $(INCLUDE_DIR)/kernel.mk", "include $(INCLUDE_DIR)/kernel.mk" + hook, 1)
           txt = txt.replace("-Werror", "-Wno-error")
           open(p, "w").write(txt)
-          assert "0x2, peripheral" in open(p).read(), "Failed to inject 0x2 SMC arg!"
-          print("=== Verified: All Linux 6.12 fixes including 0x2 SMC arg injected cleanly ===")
+          assert "NETIF_F_NETNS_LOCAL" in open(p).read(), "Failed to inject NETIF_F_NETNS_LOCAL fix!"
+          print("=== Verified: All Linux 6.12 fixes including NETIF_F_NETNS_LOCAL injected cleanly ===")
           PYEOF
 
       - name: Register H3C RT3000 HW-B
@@ -210,4 +212,3 @@ jobs:
             openwrt/bin/targets/**/*.ubi
             openwrt/bin/targets/**/*.bin
             openwrt/bin/targets/**/*.itb
-
