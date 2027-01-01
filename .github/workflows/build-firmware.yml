@@ -65,22 +65,11 @@ jobs:
           python3 - << 'PYEOF'
           p = "openwrt/package/kernel/mac80211/Makefile"
           txt = open(p).read()
-          scm_inline = (
-              '#include <linux/firmware/qcom/qcom_scm.h>\\n'
-              '#include <linux/arm-smccc.h>\\n'
-              'static inline int qcom_scm_pas_set_wifi_power_node(u32 peripheral, bool enable)\\n'
-              '{\\n'
-              '\\tstruct arm_smccc_res res;\\n'
-              '\\tarm_smccc_smc(ARM_SMCCC_CALL_VAL(ARM_SMCCC_FAST_CALL, ARM_SMCCC_SMC_32, ARM_SMCCC_OWNER_SIP, 0x0210),\\n'
-              '\\t\\t      QCOM_SCM_ARGS(2), peripheral, enable ? 1 : 0, 0, 0, 0, 0, &res);\\n'
-              '\\treturn res.a0 ? (int)res.a0 : (int)res.a1;\\n'
-              '}\\n'
-          )
           cmd = (
               '\t$(SED) "s/sk_requests_wifi_status/backport_sk_requests_wifi_status/g" $(PKG_BUILD_DIR)/backport-include/net/sock.h\n'
               '\tfind $(PKG_BUILD_DIR)/backport-include -name "*mptcp*" -delete\n'
               '\t$(SED) "1i #include <linux/jhash.h>" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/core.h\n'
-              '\t$(SED) "1i ' + scm_inline + '" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/ahb.c\n'
+              '\t$(SED) "1i #include <linux/firmware/qcom/qcom_scm.h>" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/ahb.c\n'
               '\t$(SED) "s/qcom_mdt_load_no_init(ab->dev, m3_fw, m3_fw_name, mem_region,/qcom_mdt_load_no_init(ab->dev, m3_fw, m3_fw_name, 0, mem_region,/g" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/ahb.c\n'
               '\t$(SED) "s/mem_phys, mem_size);/mem_phys, mem_size, NULL);/g" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/ahb.c\n'
               '\tfind $(PKG_BUILD_DIR) -name "Makefile*" -exec $(SED) "s/-Werror//g" {} +\n'
@@ -104,8 +93,8 @@ jobs:
               txt = txt.replace("include $(INCLUDE_DIR)/kernel.mk", "include $(INCLUDE_DIR)/kernel.mk" + hook, 1)
           txt = txt.replace("-Werror", "-Wno-error")
           open(p, "w").write(txt)
-          assert "qcom_scm_pas_set_wifi_power_node" in open(p).read(), "Failed to inject ahb.c scm inline fix!"
-          print("=== Verified: All Linux 6.12 fixes including ahb.c inline SMC injected cleanly ===")
+          assert "qcom_scm.h" in open(p).read(), "Failed to inject qcom_scm.h fix!"
+          print("=== Verified: All Linux 6.12 fixes including qcom_scm.h injected cleanly ===")
           PYEOF
 
       - name: Register H3C RT3000 HW-B
@@ -209,4 +198,3 @@ jobs:
             openwrt/bin/targets/**/*.ubi
             openwrt/bin/targets/**/*.bin
             openwrt/bin/targets/**/*.itb
-
