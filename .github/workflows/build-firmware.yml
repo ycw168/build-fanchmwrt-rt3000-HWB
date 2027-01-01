@@ -62,12 +62,55 @@ jobs:
             cp -r /tmp/h3c-magic-nss/package/firmware/ath11k-firmware openwrt/package/firmware/ath11k-firmware
           fi
 
-          # 自动检索并导入 H3C-Magic-NSS 中实现 qcom_scm_pas_set_wifi_power_node 的内核补丁
           mkdir -p openwrt/target/linux/qualcommax/patches-6.12
-          grep -rl "qcom_scm_pas_set_wifi_power_node" /tmp/h3c-magic-nss/target/linux/ | while read patch_file; do
-            echo "=== Importing kernel SCM patch: $patch_file ==="
-            cp "$patch_file" openwrt/target/linux/qualcommax/patches-6.12/
-          done
+          FOUND_SCM=$(grep -rl "qcom_scm_pas_set_wifi_power_node" /tmp/h3c-magic-nss/ | grep '\.patch$' || true)
+          if [ -n "$FOUND_SCM" ]; then
+            echo "$FOUND_SCM" | while read patch_file; do
+              echo "=== Importing kernel SCM patch: $patch_file ==="
+              cp "$patch_file" openwrt/target/linux/qualcommax/patches-6.12/
+            done
+          else
+            echo "=== Generating Linux 6.12 qcom_scm_pas_set_wifi_power_node kernel patch ==="
+            cat << 'SCMEOF' > openwrt/target/linux/qualcommax/patches-6.12/999-firmware-qcom-scm-add-wifi-power-node.patch
+          --- a/include/linux/firmware/qcom/qcom_scm.h
+          +++ b/include/linux/firmware/qcom/qcom_scm.h
+          @@ -79,6 +79,7 @@ extern int qcom_scm_pas_init_image(u32 peripheral, const void *metadata,
+           extern int qcom_scm_pas_mem_setup(u32 peripheral, phys_addr_t addr,
+           				  phys_addr_t size);
+           extern int qcom_scm_pas_auth_and_reset(u32 peripheral);
+          +extern int qcom_scm_pas_set_wifi_power_node(u32 peripheral, bool enable);
+           extern int qcom_scm_pas_shutdown(u32 peripheral);
+           extern bool qcom_scm_pas_supported(u32 peripheral);
+           
+          --- a/drivers/firmware/qcom/qcom_scm.c
+          +++ b/drivers/firmware/qcom/qcom_scm.c
+          @@ -650,6 +650,27 @@ int qcom_scm_pas_auth_and_reset(u32 peripheral)
+           }
+           EXPORT_SYMBOL_GPL(qcom_scm_pas_auth_and_reset);
+           
+          +int qcom_scm_pas_set_wifi_power_node(u32 peripheral, bool enable)
+          +{
+          +	int ret;
+          +	struct qcom_scm_desc desc = {
+          +		.svc = QCOM_SCM_SVC_PIL,
+          +		.cmd = 0x10,
+          +		.arginfo = QCOM_SCM_ARGS(2),
+          +		.args[0] = peripheral,
+          +		.args[1] = enable ? 1 : 0,
+          +		.owner = ARM_SMCCC_OWNER_SIP,
+          +	};
+          +	struct qcom_scm_res res;
+          +
+          +	ret = qcom_scm_call(__scm->dev, &desc, &res);
+          +	return ret ? : res.result[0];
+          +}
+          +EXPORT_SYMBOL_GPL(qcom_scm_pas_set_wifi_power_node);
+          +
+           /**
+            * qcom_scm_pas_shutdown() - Shut down the peripheral processor
+            * @peripheral:	peripheral id
+          SCMEOF
+          fi
 
           python3 - << 'PYEOF'
           p = "openwrt/package/kernel/mac80211/Makefile"
