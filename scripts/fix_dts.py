@@ -1,6 +1,6 @@
 import os
 
-# 100% 严格对齐 H3C RT3000 HW-B 硬件参数与 Multi-PD M3 固件内存布局（匹配 912 补丁 m3-region 属性）
+# 100% 严格对齐 H3C RT3000 HW-B 硬件参数与 Multi-PD M3 固件内存布局（同时在 wifi 与 q6_wcss_pd 节点绑定 m3-region）
 dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 /dts-v1/;
 
@@ -364,6 +364,14 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 
 &q6v5_wcss {
 	status = "okay";
+};
+
+&q6_wcss_pd1 {
+	m3-region = <&m3_mem_0>;
+};
+
+&q6_wcss_pd2 {
+	m3-region = <&m3_mem_1>;
 };
 
 &wifi {
