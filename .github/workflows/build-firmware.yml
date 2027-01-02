@@ -1,216 +1,403 @@
-name: Build FanchmWrt for H3C RT3000
+import os
 
-on:
-  workflow_dispatch:
+# 100% 严格对齐 H3C RT3000 HW-B 硬件参数与 Multi-PD M3 固件内存布局（匹配 912 补丁 m3-region 属性）
+dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
+/dts-v1/;
 
-permissions:
-  contents: write
+#include "ipq5018.dtsi"
+#include "ipq5018-ess.dtsi"
+#include "ipq5018-qcn6122.dtsi"
 
-jobs:
-  build:
-    runs-on: ubuntu-22.04
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+/ {
+	model = "H3C Magic RT3000 HW-B";
+	compatible = "h3c,rt3000", "qcom,ipq5018";
 
-      - name: Initialization environment
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          sudo apt-get update
-          sudo apt-get -y install build-essential clang flex bison g++ gawk \
-            gcc-multilib g++-multilib gettext git libncurses5-dev libssl-dev \
-            python3-distutils python3-pyelftools python3-setuptools rsync unzip \
-            zlib1g-dev file wget swig time
+	aliases {
+		label-mac-device = <&dp2>;
 
-      - name: Free up disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h
+		led-boot = &led_system_green;
+		led-failsafe = &led_system_red;
+		led-running = &led_system_green;
+		led-upgrade = &led_system_red;
 
-      - name: Clone FanchmWrt source code
-        run: |
-          GH_DOMAIN="github.com"
-          REPO_URL="https://${GH_DOMAIN}/fanchmwrt/fanchmwrt.git"
-          git clone --depth=1 "$REPO_URL" openwrt
+		serial0 = &blsp1_uart1;
+	};
 
-      - name: Run DIY script and add PassWall2 feed
-        run: |
-          chmod +x ./scripts/diy-part1.sh
-          cd openwrt
-          ../scripts/diy-part1.sh
-          rm -rf tmp
+	chosen {
+		bootargs-append = " root=/dev/ubiblock0_1 swiotlb=1 coherent_pool=2M";
+		stdout-path = "serial0:115200n8";
+	};
 
-      - name: Update and install feeds
-        run: |
-          cd openwrt
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
 
-      - name: Import IPQ5018 QCN6122 multi-PD ath11k patches
-        run: |
-          GH_DOMAIN="github.com"
-          NSS_REPO="https://${GH_DOMAIN}/FlyFish-go/H3C-Magic-NSS.git"
-          git clone --depth=1 "$NSS_REPO" /tmp/h3c-magic-nss
+		m3_mem_0: m3@4e000000 {
+			no-map;
+			reg = <0x0 0x4e000000 0x0 0x100000>;
+		};
 
-          rm -rf openwrt/package/kernel/mac80211
-          cp -r /tmp/h3c-magic-nss/package/kernel/mac80211 openwrt/package/kernel/mac80211
+		m3_mem_1: m3@4e100000 {
+			no-map;
+			reg = <0x0 0x4e100000 0x0 0x100000>;
+		};
+	};
 
-          if [ -d "/tmp/h3c-magic-nss/package/firmware/ath11k-firmware" ]; then
-            rm -rf openwrt/package/firmware/ath11k-firmware
-            cp -r /tmp/h3c-magic-nss/package/firmware/ath11k-firmware openwrt/package/firmware/ath11k-firmware
-          fi
+	keys {
+		compatible = "gpio-keys";
+		pinctrl-0 = <&button_pins>;
+		pinctrl-names = "default";
 
-          python3 - << 'PYEOF'
-          p = "openwrt/package/kernel/mac80211/Makefile"
-          txt = open(p).read()
-          scm_inline = (
-              '#include <linux/firmware/qcom/qcom_scm.h>\\n'
-              '#include <linux/arm-smccc.h>\\n'
-              'static inline int qcom_scm_pas_set_wifi_power_mode(u32 peripheral, bool enable)\\n'
-              '{\\n'
-              '\\tstruct arm_smccc_res res;\\n'
-              '\\tarm_smccc_smc(ARM_SMCCC_CALL_VAL(ARM_SMCCC_FAST_CALL, ARM_SMCCC_SMC_32, ARM_SMCCC_OWNER_SIP, 0x0210),\\n'
-              '\\t\\t      0x2, peripheral, enable ? 1 : 0, 0, 0, 0, 0, &res);\\n'
-              '\\treturn res.a0 ? (int)res.a0 : (int)res.a1;\\n'
-              '}\\n'
-          )
-          cmd = (
-              '\t$(SED) "s/sk_requests_wifi_status/backport_sk_requests_wifi_status/g" $(PKG_BUILD_DIR)/backport-include/net/sock.h\n'
-              '\tfind $(PKG_BUILD_DIR)/backport-include -name "*mptcp*" -delete\n'
-              '\t$(SED) "1i #include <linux/jhash.h>" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/core.h\n'
-              '\t$(SED) "1i ' + scm_inline + '" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/ahb.c\n'
-              '\t$(SED) "s/qcom_scm_pas_set_wifi_power_node/qcom_scm_pas_set_wifi_power_mode/g" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/ahb.c\n'
-              '\t$(SED) "s/qcom_mdt_load_no_init(ab->dev, m3_fw, m3_fw_name, mem_region,/qcom_mdt_load_no_init(ab->dev, m3_fw, m3_fw_name, 0, mem_region,/g" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/ahb.c\n'
-              '\t$(SED) "s/mem_phys, mem_size);/mem_phys, mem_size, NULL);/g" $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath11k/ahb.c\n'
-              '\tfind $(PKG_BUILD_DIR)/net/wireless -name "*.c" -exec $(SED) "s/.*->netns_local = .*/\\t(void)0;/g" {} +\n'
-              '\t$(SED) "s/if (ctx->ieee80211)/return -EOPNOTSUPP; if (0)/g" $(PKG_BUILD_DIR)/net/mac80211/iface.c\n'
-              '\t$(SED) "s/DEV_PATH_IEEE80211/0/g" $(PKG_BUILD_DIR)/net/mac80211/iface.c\n'
-              '\tfind $(PKG_BUILD_DIR) -name "Makefile*" -exec $(SED) "s/-Werror//g" {} +\n'
-          )
-          if "define Build/Prepare" in txt:
-              lines = txt.splitlines(True)
-              out = []
-              in_prep = False
-              done = False
-              for line in lines:
-                  if line.startswith("define Build/Prepare"):
-                      in_prep = True
-                  elif in_prep and line.startswith("endef") and not done:
-                      out.append(cmd)
-                      in_prep = False
-                      done = True
-                  out.append(line)
-              txt = "".join(out)
-          else:
-              hook = '\ndefine Build/Prepare\n\t$(call Build/Prepare/Default)\n' + cmd + 'endef\n'
-              txt = txt.replace("include $(INCLUDE_DIR)/kernel.mk", "include $(INCLUDE_DIR)/kernel.mk" + hook, 1)
-          txt = txt.replace("-Werror", "-Wno-error")
-          open(p, "w").write(txt)
-          assert "DEV_PATH_IEEE80211" in open(p).read(), "Failed to inject iface.c NSS bypass!"
-          print("=== Verified: All Linux 6.12 fixes including iface.c NSS bypass injected cleanly ===")
-          PYEOF
+		button-0 {
+			label = "reset";
+			gpios = <&tlmm 34 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RESTART>;
+		};
 
-      - name: Register H3C RT3000 HW-B
-        run: |
-          cd openwrt
+		button-1 {
+			label = "wps";
+			gpios = <&tlmm 38 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_WPS_BUTTON>;
+		};
+	};
 
-          python3 ../scripts/fix_dts.py
+	leds {
+		compatible = "gpio-leds";
+		pinctrl-0 = <&led_pins>;
+		pinctrl-names = "default";
 
-          sed -i 's/cmcc,mr3000d-ci|/cmcc,mr3000d-ci|\\\n\th3c,rt3000|/' \
-            target/linux/qualcommax/ipq50xx/base-files/etc/board.d/02_network
+		led_system_red: led-0 {
+			gpios = <&tlmm 23 GPIO_ACTIVE_HIGH>;
+			color = <LED_COLOR_ID_RED>;
+			function = LED_FUNCTION_STATUS;
+		};
 
-          sed -i 's/cmcc,mr3000d-ci)/cmcc,mr3000d-ci|\\\n\th3c,rt3000)/g' \
-            target/linux/qualcommax/ipq50xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata
+		led_system_green: led-1 {
+			gpios = <&tlmm 24 GPIO_ACTIVE_HIGH>;
+			color = <LED_COLOR_ID_GREEN>;
+			function = LED_FUNCTION_STATUS;
+		};
+	};
+};
 
-          cat << 'MKEOF' >> target/linux/qualcommax/image/ipq50xx.mk
-          
-          define Device/h3c_rt3000
-          	$(call Device/FitImageLzma)
-          	$(call Device/UbiFit)
-          	DEVICE_VENDOR := H3C
-          	DEVICE_MODEL := Magic RT3000 HW-B
-          	DEVICE_DTS_CONFIG := config@mp02.1
-          	SOC := ipq5018
-          	BLOCKSIZE := 128k
-          	PAGESIZE := 2048
-          	IMAGE_SIZE := 118784k
-          	NAND_SIZE := 128m
-          	SUPPORTED_DEVICES := h3c,rt3000
-          	DEVICE_PACKAGES := ath11k-firmware-ipq5018-qcn6122 kmod-ath11k-ahb kmod-ath11k-pci kmod-dsa-qca8k
-          endef
-          TARGET_DEVICES += h3c_rt3000
-          MKEOF
+&sleep_clk {
+	clock-frequency = <32000>;
+};
 
-          rm -rf tmp
-          cp ../configs/rt3000.config .config
-          make defconfig
+&xo_board_clk {
+	clock-div = <4>;
+	clock-mult = <1>;
+};
 
-          echo '=== WiFi configuration ==='
-          grep -E 'CONFIG_PACKAGE_(ath11k|ipq-wifi)' .config || true
+&blsp1_uart1 {
+	status = "okay";
 
-          test "$(grep -c '^CONFIG_PACKAGE_ath11k-firmware-ipq5018-qcn6122=y' .config)" = 1
-          ! grep -q '^CONFIG_PACKAGE_ath11k-firmware-ipq5018=y' .config
-          ! grep -q '^CONFIG_PACKAGE_ath11k-firmware-qcn6122=y' .config
+	pinctrl-0 = <&serial_0_pins>;
+	pinctrl-names = "default";
+};
 
-          echo '=== Imported ath11k patches ==='
-          ls package/kernel/mac80211/patches/ath11k/ | grep -E '^(903|907|912|913|914|915|916|920|921|922|923|924|925)-'
+&crypto {
+	status = "okay";
+};
 
-      - name: Restore OpenWrt download cache
-        uses: actions/cache/restore@v4
-        with:
-          path: openwrt/dl
-          key: openwrt-dl-ipq50xx-${{ hashFiles('openwrt/feeds.conf.default', 'openwrt/.config') }}
-          restore-keys: |
-            openwrt-dl-ipq50xx-
+&cryptobam {
+	status = "okay";
+};
 
-      - name: Fast pre-download ath11k firmware via aria2
-        run: |
-          mkdir -p openwrt/dl
-          SRC_DOMAIN="sources.openwrt.org"
-          FILE_NAME="ath11k-legacy-firmware-2024-03-14-795809c7.tar.zst"
-          DL_URL="https://${SRC_DOMAIN}/${FILE_NAME}"
-          if [ ! -f "openwrt/dl/$FILE_NAME" ]; then
-            sudo apt-get update && sudo apt-get install -y aria2
-            aria2c -x 16 -s 16 -k 1M --enable-http2=false --max-tries=5 --retry-wait=3 \
-              -d openwrt/dl -o "$FILE_NAME" "$DL_URL" || true
-          fi
+&prng {
+	status = "okay";
+};
 
-      - name: Download packages
-        run: |
-          cd openwrt
-          make download -j16 V=s
-          find dl -size -1024c -exec ls -l {} \;
-          find dl -size -1024c -exec rm -f {} \;
+&qfprom {
+	status = "okay";
+};
 
-      - name: Save OpenWrt download cache
-        if: success()
-        uses: actions/cache/save@v4
-        with:
-          path: openwrt/dl
-          key: openwrt-dl-ipq50xx-${{ hashFiles('openwrt/feeds.conf.default', 'openwrt/.config') }}
+&qpic_bam {
+	status = "okay";
+};
 
-      - name: Compile firmware
-        run: |
-          cd openwrt
-          make -j$(nproc) || make -j1 V=s
+&qpic_nand {
+	pinctrl-0 = <&qpic_pins>;
+	pinctrl-names = "default";
+	status = "okay";
 
-      - name: Upload firmware artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: FanchmWrt-H3C-RT3000-64bit-Full
-          path: openwrt/bin/targets/**
+	nand@0 {
+		compatible = "spi-nand";
+		reg = <0>;
 
-      - name: Release firmware
-        uses: softprops/action-gh-release@v2
-        if: success()
-        with:
-          tag_name: FanchmWrt-RT3000-Full-${{ github.run_number }}
-          name: FanchmWrt-RT3000-HWB-Full-${{ github.run_number }}
-          body: "H3C RT3000 HW-B | Linux 6.12 ARM64 | IPQ5018 + QCN6122 multi-PD ath11k | PassWall2"
-          files: |
-            openwrt/bin/targets/**/*.ubi
-            openwrt/bin/targets/**/*.bin
-            openwrt/bin/targets/**/*.itb
+		nand-ecc-engine = <&qpic_nand>;
+		nand-ecc-step-size = <512>;
+		nand-ecc-strength = <8>;
+		nand-bus-width = <8>;
 
+		partitions {
+			compatible = "qcom,smem-part";
+
+			partition-art {
+				label = "0:art";
+				read-only;
+
+				nvmem-layout {
+					compatible = "fixed-layout";
+					#address-cells = <1>;
+					#size-cells = <1>;
+
+					macaddr_art_0: mac-address@0 {
+						compatible = "mac-base";
+						reg = <0x0 0x6>;
+						#nvmem-cell-cells = <1>;
+					};
+
+					macaddr_art_6: mac-address@6 {
+						compatible = "mac-base";
+						reg = <0x6 0x6>;
+						#nvmem-cell-cells = <1>;
+					};
+				};
+			};
+		};
+	};
+};
+
+&switch {
+	status = "okay";
+
+	switch_mac_mode = <MAC_MODE_SGMII_CHANNEL0>;
+
+	qcom,port_phyinfo {
+		port@1 {
+			port_id = <1>;
+			mdiobus = <&mdio0>;
+			phy_address = <7>;
+		};
+
+		port@2 {
+			port_id = <2>;
+			mdiobus = <&mdio1>;
+			forced-speed = <1000>;
+			forced-duplex = <1>;
+		};
+	};
+};
+
+&dp1 {
+	status = "okay";
+
+	nvmem-cell-names = "mac-address";
+	nvmem-cells = <&macaddr_art_0 (0)>;
+};
+
+&dp2 {
+	status = "okay";
+
+	nvmem-cell-names = "mac-address";
+	nvmem-cells = <&macaddr_art_6 (0)>;
+
+	fixed-link {
+		speed = <1000>;
+		full-duplex;
+	};
+};
+
+&mdio0 {
+	status = "okay";
+};
+
+&ge_phy {
+	qcom,dac-preset-short-cable;
+};
+
+&mdio1 {
+	status = "okay";
+
+	pinctrl-0 = <&mdio1_pins>;
+	pinctrl-names = "default";
+	reset-gpios = <&tlmm 26 GPIO_ACTIVE_LOW>;
+
+	qca8337_0: ethernet-phy@0 {
+		reg = <0>;
+	};
+
+	qca8337_1: ethernet-phy@1 {
+		reg = <1>;
+	};
+
+	qca8337_2: ethernet-phy@2 {
+		reg = <2>;
+	};
+
+	qca8337_3: ethernet-phy@3 {
+		reg = <3>;
+	};
+
+	qca8337_4: ethernet-phy@4 {
+		reg = <4>;
+	};
+
+	switch1: ethernet-switch@10 {
+		compatible = "qca,qca8337";
+		reg = <0x10>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@1 {
+				reg = <1>;
+				label = "lan1";
+				phy-handle = <&qca8337_0>;
+			};
+
+			port@2 {
+				reg = <2>;
+				label = "lan2";
+				phy-handle = <&qca8337_1>;
+			};
+
+			port@3 {
+				reg = <3>;
+				label = "lan3";
+				phy-handle = <&qca8337_2>;
+			};
+
+			port@4 {
+				reg = <4>;
+				label = "wan";
+				phy-handle = <&qca8337_3>;
+
+				nvmem-cells = <&macaddr_art_0 (0)>;
+				nvmem-cell-names = "mac-address";
+			};
+
+			port@6 {
+				reg = <6>;
+				phy-mode = "sgmii";
+				ethernet = <&dp2>;
+				qca,sgmii-enable-pll;
+
+				fixed-link {
+					speed = <1000>;
+					full-duplex;
+				};
+			};
+		};
+	};
+};
+
+&tlmm {
+	wifi_enable_hog: wifi-enable-hog {
+		gpio-hog;
+		gpios = <27 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "wifi-enable";
+	};
+
+	button_pins: button-state {
+		button-pins {
+			pins = "gpio34", "gpio38";
+			function = "gpio";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+	};
+
+	led_pins: led-state {
+		pins = "gpio23", "gpio24";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-pull-down;
+	};
+
+	mdio1_pins: mdio-state {
+		mdc-pins {
+			pins = "gpio36";
+			function = "mdc";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+
+		mdio-pins {
+			pins = "gpio37";
+			function = "mdio";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+	};
+
+	qpic_pins: qpic-state {
+		clock-pins {
+			pins = "gpio9";
+			function = "qspi_clk";
+			drive-strength = <8>;
+			bias-disable;
+		};
+
+		cs-pins {
+			pins = "gpio8";
+			function = "qspi_cs";
+			drive-strength = <8>;
+			bias-disable;
+		};
+
+		data-pins {
+			pins = "gpio4", "gpio5", "gpio6", "gpio7";
+			function = "qspi_data";
+			drive-strength = <8>;
+			bias-disable;
+		};
+	};
+
+	serial_0_pins: uart0-state {
+		pins = "gpio20", "gpio21";
+		function = "blsp0_uart0";
+		drive-strength = <8>;
+		bias-disable;
+	};
+};
+
+&q6v5_wcss {
+	status = "okay";
+};
+
+&wifi {
+	status = "okay";
+
+	qcom,rproc = <&q6_wcss_pd1>;
+	qcom,userpd-subsys-name = "q6v5_wcss_userpd1";
+	qcom,ath11k-fw-memory-mode = <2>;
+	qcom,bdf-addr = <0x4c400000>;
+	qcom,m3-dump-addr = <0x4e000000>;
+	m3-region = <&m3_mem_0>;
+	memory-region = <&m3_mem_0>;
+	memory-region-names = "m3";
+	qcom,ath11k-calibration-variant = "H3C-Magic-RC3000-v1";
+};
+
+&wifi1 {
+	status = "okay";
+
+	qcom,rproc = <&q6_wcss_pd2>;
+	qcom,userpd-subsys-name = "q6v5_wcss_userpd2";
+	qcom,ath11k-fw-memory-mode = <2>;
+	qcom,bdf-addr = <0x4d200000>;
+	qcom,m3-dump-addr = <0x4e100000>;
+	m3-region = <&m3_mem_1>;
+	memory-region = <&m3_mem_1>;
+	memory-region-names = "m3";
+	qcom,ath11k-calibration-variant = "H3C-Magic-RC3000-v1";
+};
+"""
+
+dts_dir = "target/linux/qualcommax/files/arch/arm64/boot/dts/qcom"
+for fname in ["ipq5018-rt3000.dts", "ipq5018-h3c-rt3000.dts"]:
+    fpath = os.path.join(dts_dir, fname)
+    with open(fpath, "w", encoding="utf-8") as f:
+        f.write(dts_content)
+    print("已成功生成主线对齐设备树:", fpath)
