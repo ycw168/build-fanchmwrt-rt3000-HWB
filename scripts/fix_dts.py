@@ -1,6 +1,6 @@
 import os
 
-# 100% 严格对齐 H3C RT3000 HW-B 硬件参数与 Multi-PD M3 固件内存布局（同时在 wifi 与 q6_wcss_pd 节点绑定 m3-region）
+# 100% 严格对齐 H3C Magic RC3000 v1 / RT3000 HW-B (mp02.1) 官方设备树与 Multi-PD 硬件参数
 dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 /dts-v1/;
 
@@ -14,7 +14,7 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 
 / {
 	model = "H3C Magic RT3000 HW-B";
-	compatible = "h3c,rt3000", "qcom,ipq5018";
+	compatible = "h3c,rt3000", "h3c,magic-rc3000-v1", "qcom,ipq5018";
 
 	aliases {
 		label-mac-device = <&dp2>;
@@ -28,7 +28,7 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 	};
 
 	chosen {
-		bootargs-append = " root=/dev/ubiblock0_1 swiotlb=1 coherent_pool=2M";
+		bootargs-append = " root=/dev/ubiblock0_1 swiotlb=1 coherent_pool=512K";
 		stdout-path = "serial0:115200n8";
 	};
 
@@ -37,14 +37,26 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 		#size-cells = <2>;
 		ranges;
 
-		m3_mem_0: m3@4e000000 {
+		/* Stock TZ takes 4 MiB (0x4ac00000 - 0x4b000000) */
+		tz@4ac00000 {
+			reg = <0x0 0x4ac00000 0x0 0x400000>;
 			no-map;
-			reg = <0x0 0x4e000000 0x0 0x100000>;
 		};
 
-		m3_mem_1: m3@4e100000 {
+		/* QCN6122 5GHz dedicated regions placed cleanly after wcss@4b000000..4dffffff */
+		q6_region_qcn6122_1: q6-region-qcn6122-1@4e000000 {
+			reg = <0x0 0x4e000000 0x0 0xd00000>;
 			no-map;
-			reg = <0x0 0x4e100000 0x0 0x100000>;
+		};
+
+		m3_region_qcn6122_1: m3-region-qcn6122-1@4ed00000 {
+			reg = <0x0 0x4ed00000 0x0 0x100000>;
+			no-map;
+		};
+
+		m3_dump_qcn6122_1: m3-dump-qcn6122-1@4ee00000 {
+			reg = <0x0 0x4ee00000 0x0 0x100000>;
+			no-map;
 		};
 	};
 
@@ -292,13 +304,6 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 };
 
 &tlmm {
-	wifi_enable_hog: wifi-enable-hog {
-		gpio-hog;
-		gpios = <27 GPIO_ACTIVE_HIGH>;
-		output-high;
-		line-name = "wifi-enable";
-	};
-
 	button_pins: button-state {
 		button-pins {
 			pins = "gpio34", "gpio38";
@@ -363,42 +368,35 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 };
 
 &q6v5_wcss {
+	/* QCN6122 on PCIe1 as user PD 2, reset on GPIO27 (stock mp02.1) */
+	boot-args = <0x2 4 2 27 0 0>;
 	status = "okay";
 };
 
-&q6_wcss_pd1 {
-	m3-region = <&m3_mem_0>;
-};
-
-&q6_wcss_pd2 {
-	m3-region = <&m3_mem_1>;
-};
-
+/* 256 MiB of RAM: low-memory firmware mode (2.4G falls back to rproc wcss memory region) */
 &wifi {
 	status = "okay";
 
 	qcom,rproc = <&q6_wcss_pd1>;
 	qcom,userpd-subsys-name = "q6v5_wcss_userpd1";
 	qcom,ath11k-fw-memory-mode = <2>;
-	qcom,bdf-addr = <0x4c400000>;
-	qcom,m3-dump-addr = <0x4e000000>;
-	m3-region = <&m3_mem_0>;
-	memory-region = <&m3_mem_0>;
-	memory-region-names = "m3";
+
+	ieee80211-freq-limit = <2400000 2483000>;
 	qcom,ath11k-calibration-variant = "H3C-Magic-RC3000-v1";
 };
 
+/* 5GHz QCN6122 with explicit q6-region, m3-region, m3-dump */
 &wifi1 {
 	status = "okay";
 
 	qcom,rproc = <&q6_wcss_pd2>;
 	qcom,userpd-subsys-name = "q6v5_wcss_userpd2";
 	qcom,ath11k-fw-memory-mode = <2>;
-	qcom,bdf-addr = <0x4d200000>;
-	qcom,m3-dump-addr = <0x4e100000>;
-	m3-region = <&m3_mem_1>;
-	memory-region = <&m3_mem_1>;
-	memory-region-names = "m3";
+
+	ieee80211-freq-limit = <5150000 5850000>;
+
+	memory-region = <&q6_region_qcn6122_1>, <&m3_region_qcn6122_1>, <&m3_dump_qcn6122_1>;
+	memory-region-names = "q6-region", "m3-region", "m3-dump";
 	qcom,ath11k-calibration-variant = "H3C-Magic-RC3000-v1";
 };
 """
