@@ -1,6 +1,6 @@
 import os
 
-# 100% 严格对齐 H3C RT3000 HW-B 硬件参数与 Multi-PD M3 固件内存布局（避开 wcss@4b000000..4dffffff 重叠）
+# 100% 严格对齐 H3C RT3000 HW-B 硬件参数与 Multi-PD M3 固件内存布局（匹配 912 补丁 m3-region 属性）
 dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 /dts-v1/;
 
@@ -374,6 +374,7 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 	qcom,ath11k-fw-memory-mode = <2>;
 	qcom,bdf-addr = <0x4c400000>;
 	qcom,m3-dump-addr = <0x4e000000>;
+	m3-region = <&m3_mem_0>;
 	memory-region = <&m3_mem_0>;
 	memory-region-names = "m3";
 	qcom,ath11k-calibration-variant = "H3C-Magic-RC3000-v1";
@@ -387,6 +388,7 @@ dts_content = """// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 	qcom,ath11k-fw-memory-mode = <2>;
 	qcom,bdf-addr = <0x4d200000>;
 	qcom,m3-dump-addr = <0x4e100000>;
+	m3-region = <&m3_mem_1>;
 	memory-region = <&m3_mem_1>;
 	memory-region-names = "m3";
 	qcom,ath11k-calibration-variant = "H3C-Magic-RC3000-v1";
